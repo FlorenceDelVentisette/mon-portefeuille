@@ -2641,20 +2641,16 @@ function renderInvest() {
          + mPE;
  var mCTO = mOr + mTech;
 
- // AV Flo (Avenir 2) : 50/50 imposé par l'assurance
- // Budget = moitié du SCPI stratégie + moitié du Fonds euros stratégie
+ // AV Flo (Spirit 2) : 50/50 imposé par l'assurance, minimum 100€ — report via calcParts
  var mAVFloSCPI = mSCPI / 2;
  var mAVFloFonds = mFondsTotal / 2;
  var mAVFloBrut = mAVFloSCPI + mAVFloFonds;
- var mAVFloCumul = mAVFloBrut + (reports['avflo'] || 0);
- var mAVFlo = mAVFloCumul >= 100 ? mAVFloCumul : 0;
- // Recalcul après report pour garder le bon split
- var mAVFloSCPIFinal = mAVFlo > 0 ? mAVFlo / 2 : 0;
- var mAVFloFondsFinal = mAVFlo > 0 ? mAVFlo / 2 : 0;
- var mAVFloNote = mAVFloCumul < 100
- ? 'Reporter (cumul '+fmt(mAVFloCumul)+' < 100 min, encore '+fmt(100-mAVFloCumul)+' manquants)'
- : 'SCPI '+fmt(mAVFloSCPIFinal)+' + Fond euros '+fmt(mAVFloFondsFinal)+(reports['avflo']?' (dont '+fmt(reports['avflo'])+' reportes)':'');
- if (mAVFlo > 0) { DB.investReports = DB.investReports || {}; DB.investReports[m] = DB.investReports[m] || {}; delete DB.investReports[m]['avflo']; }
+ var rAVFlo = calcParts('avflo', mAVFloBrut, 100);
+ var mAVFlo = rAVFlo.montantReel; // 0 si cumul < 100, sinon cumul total
+ var mAVFloCumul = rAVFlo.report + mAVFloBrut; // pour affichage
+ var mAVFloNote = rAVFlo.reporter
+ ? 'Reporter (cumul '+fmt(rAVFlo.report + mAVFloBrut)+' < 100 min, encore '+fmt(100 - rAVFlo.report - mAVFloBrut)+' manquants)'
+ : 'SCPI '+fmt(mAVFlo/2)+' + Fond euros '+fmt(mAVFlo/2)+(rAVFlo.report>0?' (dont '+fmt(rAVFlo.report)+' reportés)':'');
 
  // AV Karine (Spirit 2) : split selon stratégie (SCPI% / Fonds%)
  // Budget = moitié du SCPI stratégie + moitié du Fonds euros stratégie
@@ -2665,10 +2661,9 @@ function renderInvest() {
  var totalReel = mPEA + mCTO + mAVFlo + mAVKarine + mCrowd + versementSecurite;
 
  var newReports = {};
- [{k:'usaLarge',r:rUSALarge},{k:'europe',r:rEurope},{k:'emerg',r:rEmerg},{k:'smallUS',r:rSmallUS},{k:'tech',r:rTech},{k:'monde',r:rMonde},{k:'or',r:rOr}].forEach(function(x){
+ [{k:'usaLarge',r:rUSALarge},{k:'europe',r:rEurope},{k:'emerg',r:rEmerg},{k:'smallUS',r:rSmallUS},{k:'tech',r:rTech},{k:'monde',r:rMonde},{k:'or',r:rOr},{k:'avflo',r:rAVFlo}].forEach(function(x){
   if (x.r.report > 0) newReports[x.k] = x.r.report;
  });
- if (mSCPI < 100) newReports['avflo'] = (reports['avflo']||0) + mSCPI;
  window._pendingReports = { mois: m, reports: newReports };
 
  var envs = [];
@@ -2788,16 +2783,18 @@ function renderInvest() {
  var bonusSecuAV1 = versementFondsEurosSecurite / 2;
  var bonusSecuAV2 = versementFondsEurosSecurite / 2;
 
- // AV Flo (Spirit 2) : split 50/50 imposé par l'assurance
- var lignesAV1 = lignesDynamiquesAV('spirit2', mAVFlo, bonusSecuAV1, 0.5, 0.5);
- blocs.push({ nom:labelAV1(), couleur:'var(--purple)', total:mAVFlo+bonusSecuAV1, lignes:lignesAV1 });
+ // AV Flo (Spirit 2) : split 50/50 imposé par l'assurance — bonus sécurité seulement si versement actif (>= 100€ min)
+ var bonusSecuAV1Actif = mAVFlo > 0 ? bonusSecuAV1 : 0;
+ var lignesAV1 = lignesDynamiquesAV('spirit2', mAVFlo, bonusSecuAV1Actif, 0.5, 0.5);
+ blocs.push({ nom:labelAV1(), couleur:'var(--purple)', total:mAVFlo+bonusSecuAV1Actif, lignes:lignesAV1 });
 
  // AV Karine (Avenir 2) : split selon stratégie (SCPI% / Fonds%)
  var pctStrAVKarine = pctSCPI + pctFonds;
  var cibleScpiKarine = pctStrAVKarine > 0 ? pctSCPI / pctStrAVKarine : 0.5;
  var cibleFondsKarine = 1 - cibleScpiKarine;
- var lignesAV2 = lignesDynamiquesAV('avenir2', mAVKarine, bonusSecuAV2, cibleScpiKarine, cibleFondsKarine);
- blocs.push({ nom:labelAV2(), couleur:'var(--purple)', total:mAVKarine+bonusSecuAV2, lignes:lignesAV2 });
+ var bonusSecuAV2Total = bonusSecuAV2 + (bonusSecuAV1 - bonusSecuAV1Actif); // récupère le bonus de Flo si elle est en attente
+ var lignesAV2 = lignesDynamiquesAV('avenir2', mAVKarine, bonusSecuAV2Total, cibleScpiKarine, cibleFondsKarine);
+ blocs.push({ nom:labelAV2(), couleur:'var(--purple)', total:mAVKarine+bonusSecuAV2Total, lignes:lignesAV2 });
 
  blocs.push({ nom:'La Première Brique', couleur:'var(--green)', total:mCrowd, lignes:[
  { label:'Crowdfunding immobilier', mt:mCrowd, note:'' }
