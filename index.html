@@ -2873,6 +2873,51 @@ function renderInvest() {
      '</div>';
  }
 
+ // Bloc arbitrage MSCI World → ETF cibles (PEA)
+ var _boursePos = Array.isArray(DB.bourse) ? DB.bourse : (DB.bourse && DB.bourse.positions ? DB.bourse.positions : []);
+ var _world = null;
+ for (var _wi=0; _wi<_boursePos.length; _wi++) {
+   var _wp = _boursePos[_wi];
+   if (_wp.nom && _wp.nom.toLowerCase().indexOf('world') >= 0 && (_wp.env||'').toLowerCase() === 'pea') { _world = _wp; break; }
+ }
+ if (_world) {
+   var _worldVal = (_world.qte||0) * (_world.prixLive||_world.pru||0);
+   if (!_worldVal || _worldVal === 0) _worldVal = (_world.qte||0) * (_world.pru||0);
+   var _tranche = Math.round(_worldVal / 6);
+   var _usa = Math.round(_tranche * 0.73); // 55/75 du hors-émergents
+   var _eur = Math.round(_tranche * 0.29); // 22/75
+   var _sml = _tranche - _usa - _eur;      // 5/75 (arrondi)
+   var _moisRestants = DB.arbWorldMoisFaits !== undefined ? (6 - DB.arbWorldMoisFaits) : 6;
+   if (_worldVal > 10) {
+     envHTML += '<div style="margin-bottom:12px;border:1px solid var(--blue);border-radius:8px;overflow:hidden">'+
+       '<div style="background:rgba(59,130,246,0.1);padding:8px 12px;display:flex;justify-content:space-between;align-items:center">'+
+       '<span style="font-weight:700;color:var(--blue);font-size:12px">⇔ Arbitrage progressif — MSCI World → ETF cibles (PEA)</span>'+
+       '<span style="font-size:10px;color:var(--dim)">Plan 6 mois · tranche mensuelle</span>'+
+       '</div>'+
+       '<div style="display:flex;align-items:center;padding:8px 12px;border-top:1px solid rgba(59,130,246,0.2)">'+
+       '<span style="flex:1;font-size:11px">🔴 Vendre — '+(_world.nom||'MSCI World')+'</span>'+
+       '<span style="font-size:10px;color:var(--dim);margin-right:12px">solde estimé : '+fmt(_worldVal)+'</span>'+
+       '<span style="font-size:12px;font-weight:700;color:var(--blue)">'+fmt(_tranche)+'/mois</span>'+
+       '</div>'+
+       '<div style="display:flex;align-items:center;padding:8px 12px;border-top:1px solid rgba(59,130,246,0.2)">'+
+       '<span style="flex:1;font-size:11px">🟢 Acheter — 🇺🇸 USA large caps</span>'+
+       '<span style="font-size:12px;font-weight:700;color:var(--blue)">'+fmt(_usa)+'</span>'+
+       '</div>'+
+       '<div style="display:flex;align-items:center;padding:8px 12px;border-top:1px solid rgba(59,130,246,0.2)">'+
+       '<span style="flex:1;font-size:11px">🟢 Acheter — 🇪🇺 Europe</span>'+
+       '<span style="font-size:12px;font-weight:700;color:var(--blue)">'+fmt(_eur)+'</span>'+
+       '</div>'+
+       '<div style="display:flex;align-items:center;padding:8px 12px;border-top:1px solid rgba(59,130,246,0.2)">'+
+       '<span style="flex:1;font-size:11px">🟢 Acheter — 📉 Small caps US</span>'+
+       '<span style="font-size:12px;font-weight:700;color:var(--blue)">'+fmt(_sml)+'</span>'+
+       '</div>'+
+       '<div style="padding:6px 12px;border-top:1px solid rgba(59,130,246,0.2);font-size:10px;color:var(--dim)">'+
+       'Émergents conservés · Tech en CTO · Mise à jour le solde World après chaque tranche'+
+       '</div>'+
+       '</div>';
+   }
+ }
+
  envHTML += '<div style="text-align:right">'+
  '<button class="btn btn-secondary btn-sm" onclick="resetReportsInvest()" style="margin-right:8px;border-color:var(--orange);color:var(--orange)">🔄 Repartir à zéro</button>'+
  '<button class="btn btn-purple btn-sm" onclick="validerMoisInvest()">Valider ce mois et reporter</button></div>';
