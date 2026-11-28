@@ -297,7 +297,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <div class="panel mb12">
  <div class="panel-title">🌐 Zones ETF — Réel vs Cible</div>
  <div id="rep-zones"></div>
- <div style="margin-top:8px;font-size:9px;color:var(--dim)">Répartition géographique réelle ventilée par composition de chaque ETF · Cibles : MSCI World 75% · Émergents 20% · AI &amp; Big Data 5% — Secteurs détaillés par pays</div>
+ <div style="margin-top:8px;font-size:9px;color:var(--dim)">Répartition géographique réelle ventilée par composition de chaque ETF · Cibles : S&amp;P 500 55% · Europe 22% · Émergents 13% · Small caps US 5% · Tech 5% — Secteurs détaillés par pays</div>
  </div>
  <div class="grid2 mb12">
  <div class="panel">
@@ -1793,8 +1793,8 @@ var ETF_DATA = {
  'Amundi Physical Gold': { pays:{ 'Or':100 }, secteursPays:{}, secteurs:{ 'Matières premières':100 } },
 }
 
-// Cibles géographiques ETF : 80% MSCI World / 20% Émergents
-var ETF_CIBLES_GEO = { 'MSCI World':75, 'MSCI Emerging markets':20, 'AI & Big Data':5 };
+// Cibles géographiques ETF : S&P 500 55% / Europe 22% / Émergents 13% / Russell 2000 5% / Tech 5%
+var ETF_CIBLES_GEO = { 'S&P 500':55, 'MSCI Europe':22, 'MSCI Emerging Markets ESG':13, 'Russell 2000':5, 'AI & Big Data':5 };
 function devinerRepartition(nom) {
 var n = (nom||'').toLowerCase();
 if (n.includes('cac') || n.includes('france')) return { pays:{'France':100}, secteurs:{'Finance':20,'Industrie':20,'Consommation':20,'Santé':20,'Énergie':20} };
@@ -1880,13 +1880,14 @@ Object.keys(etfData.pays).forEach(function(p){ pays[p] = (pays[p]||0) + val * (e
 Object.keys(etfData.secteurs).forEach(function(s){ secteurs[s] = (secteurs[s]||0) + val * (etfData.secteurs[s]/100); });
 });
 });
-function renderMapSection(data, containerId, color) {
+function renderMapSection(data, containerId, color, totalOverride) {
  var sorted=Object.keys(data).sort(function(a,b){return data[b]-data[a];});
  var max=data[sorted[0]]||1;
+ var total=totalOverride||Object.values(data).reduce(function(s,v){return s+v;},0)||1;
  var html='';
  sorted.forEach(function(k){
  var w=data[k]/max*100;
- var pct=totalVal>0?data[k]/totalVal*100:0;
+ var pct=data[k]/total*100;
  html+='<div class="bar-row">'+
  '<span class="bar-label">'+k+'</span>'+
  '<div class="bar-track"><div class="bar-fill" style="width:'+w.toFixed(1)+'%;background:'+color+'"></div></div>'+
@@ -1899,11 +1900,12 @@ function renderMapSection(data, containerId, color) {
 
  // Répartition géographique : pays uniquement (ETF + SCPI)
  var totalPays = Object.values(pays).reduce(function(s,v){ return s+v; }, 0) || 1;
- renderMapSection(pays, 'rep-pays', 'var(--blue)');
+ renderMapSection(pays, 'rep-pays', 'var(--blue)', totalPays);
  renderPieChart('rep-pie-pays', pays, totalPays);
 
  // Répartition sectorielle : secteurs économiques uniquement (hors classes d'actifs)
  var totalSecteurs = Object.values(secteurs).reduce(function(s,v){ return s+v; }, 0) || 1;
+ renderMapSection(secteurs, 'rep-secteurs', 'var(--purple)', totalSecteurs);
  renderPieChart('rep-pie-secteurs', secteurs, totalSecteurs);
 
  // Répartition sectorielle par pays
