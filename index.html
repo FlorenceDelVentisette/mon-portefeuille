@@ -2785,7 +2785,9 @@ function renderInvest() {
 
  // AV Flo (Spirit 2) : split 50/50 imposé par l'assurance — bonus sécurité seulement si versement actif (>= 100€ min)
  var bonusSecuAV1Actif = mAVFlo > 0 ? bonusSecuAV1 : 0;
- var lignesAV1 = lignesDynamiquesAV('spirit2', mAVFlo, bonusSecuAV1Actif, 0.5, 0.5);
+ var lignesAV1 = rAVFlo.reporter
+   ? [{ label:'Spirit 2 (Flo)', mt:0, note:'⏳ Reporter — cumul '+fmt(rAVFlo.report + mAVFloBrut)+' / 100 € min', warn:true }]
+   : lignesDynamiquesAV('spirit2', mAVFlo, bonusSecuAV1Actif, 0.5, 0.5);
  blocs.push({ nom:labelAV1(), couleur:'var(--purple)', total:mAVFlo+bonusSecuAV1Actif, lignes:lignesAV1 });
 
  // AV Karine (Avenir 2) : split selon stratégie (SCPI% / Fonds%)
