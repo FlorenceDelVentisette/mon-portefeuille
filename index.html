@@ -2880,7 +2880,11 @@ function renderInvest() {
  });
  if (_world) {
    var _worldVal = _world.sommeLive || (_world.qte * (_world.prixLive || _world.pru || 0));
-   var _tranche = Math.round(_worldVal / 6);
+   var _prixPartWorld = _world.prixLive || _world.pru || 0;
+   var _trancheBrut = Math.round(_worldVal / 6);
+   var _partsVendre = _prixPartWorld > 0 ? Math.round(_trancheBrut / _prixPartWorld) : 0;
+   if (_partsVendre < 1) _partsVendre = 1; // vendre au moins 1 part
+   var _tranche = _prixPartWorld > 0 ? Math.round(_partsVendre * _prixPartWorld) : _trancheBrut;
    var _smlMensuel = Math.round(_tranche * 5 / 82); // 5% de la tranche
    var _usa = Math.round(_tranche * 55 / 82);
    var _eur = _tranche - _usa - _smlMensuel;         // solde pour éviter dépassement
@@ -2897,8 +2901,8 @@ function renderInvest() {
        '</div>'+
        '<div style="display:flex;align-items:center;padding:8px 12px;border-top:1px solid rgba(59,130,246,0.2)">'+
        '<span style="flex:1;font-size:11px">🔴 Vendre — '+(_world.nom||'MSCI World')+'</span>'+
-       '<span style="font-size:10px;color:var(--dim);margin-right:12px">solde estimé : '+fmt(_worldVal)+'</span>'+
-       '<span style="font-size:12px;font-weight:700;color:var(--blue)">'+fmt(_tranche)+'/mois</span>'+
+       '<span style="font-size:10px;color:var(--dim);margin-right:12px">'+(_prixPartWorld>0?fmt2(_prixPartWorld)+'/part · ':'')+fmt(_worldVal)+' restant</span>'+
+       '<span style="font-size:12px;font-weight:700;color:var(--blue)">'+(_partsVendre>0?_partsVendre+' part'+(_partsVendre>1?'s':'')+' ('+fmt(_tranche)+')':fmt(_tranche))+'</span>'+
        '</div>'+
        '<div style="display:flex;align-items:center;padding:8px 12px;border-top:1px solid rgba(59,130,246,0.2)">'+
        '<span style="flex:1;font-size:11px">🟢 Acheter — 🇺🇸 USA large caps</span>'+
