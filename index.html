@@ -2620,7 +2620,7 @@ function renderInvest() {
  var rUSALarge = calcParts('usaLarge', mUSALarge, DB.prixLive&&DB.prixLive['S&P 500']?DB.prixLive['S&P 500']:0);
  var rEurope  = calcParts('europe',   mEurope,   DB.prixLive&&DB.prixLive['MSCI Europe']?DB.prixLive['MSCI Europe']:0);
  var rEmerg   = calcParts('emerg',    mEmerg,    DB.prixLive&&DB.prixLive['MSCI Emerging Markets ESG']?DB.prixLive['MSCI Emerging Markets ESG']:0);
- var rSmallUS = calcParts('smallUS',  mSmallUS,  DB.prixLive&&DB.prixLive['Russell 2000']?DB.prixLive['Russell 2000']:0);
+ var rSmallUS = calcParts('smallUS',  mSmallUS,  DB.prixLive&&DB.prixLive['Russell 2000']?DB.prixLive['Russell 2000']:370);
  var rTech    = calcParts('tech',     mTech,     DB.prixLive&&DB.prixLive['Al & Big Data']?DB.prixLive['Al & Big Data']:0);
  var rMonde   = calcParts('monde',    mMonde,    prixMonde); // rétrocompat si ancien ETF World encore présent
  var rOr      = calcParts('or',       mOr,       DB.prixLive&&DB.prixLive['Physical Gold']?DB.prixLive['Physical Gold']:0);
