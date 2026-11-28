@@ -2882,9 +2882,9 @@ function renderInvest() {
  if (_world) {
    var _worldVal = _world.sommeLive || (_world.qte * (_world.prixLive || _world.pru || 0));
    var _tranche = Math.round(_worldVal / 6);
-   var _usa = Math.round(_tranche * 0.73); // 55/75 du hors-émergents
-   var _eur = Math.round(_tranche * 0.29); // 22/75
-   var _sml = _tranche - _usa - _eur;      // 5/75 (arrondi)
+   var _usa = Math.round(_tranche * 55 / 82); // 55% sur 82% (hors émergents 13% + tech 5%)
+   var _eur = Math.round(_tranche * 22 / 82); // 22%
+   var _sml = _tranche - _usa - _eur;          // 5% — solde pour éviter dépassement
    var _moisRestants = DB.arbWorldMoisFaits !== undefined ? (6 - DB.arbWorldMoisFaits) : 6;
    if (_worldVal > 10) {
      envHTML += '<div style="margin-bottom:12px;border:1px solid var(--blue);border-radius:8px;overflow:hidden">'+
@@ -2909,8 +2909,8 @@ function renderInvest() {
        '<span style="flex:1;font-size:11px">🟢 Acheter — 📉 Small caps US</span>'+
        '<span style="font-size:12px;font-weight:700;color:var(--blue)">'+fmt(_sml)+'</span>'+
        '</div>'+
-       '<div style="padding:6px 12px;border-top:1px solid rgba(59,130,246,0.2);font-size:10px;color:var(--dim)">'+
-       'Émergents conservés · Tech en CTO · Mise à jour le solde World après chaque tranche'+
+       '<div style="padding:6px 12px;border-top:1px solid rgba(59,130,246,0.2);font-size:10px;color:var(--muted)">'+
+       'Émergents conservés · Tech en CTO · Solde World : '+fmt(_worldVal)+' · tranche : '+fmt(_tranche)+'/mois'+
        '</div>'+
        '</div>';
    }
