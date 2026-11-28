@@ -2788,15 +2788,15 @@ function renderInvest() {
  var bonusSecuAV1 = versementFondsEurosSecurite / 2;
  var bonusSecuAV2 = versementFondsEurosSecurite / 2;
 
- // AV Flo : split 50/50 imposé par l'assurance
- var lignesAV1 = lignesDynamiquesAV('avenir2', mAVFlo, bonusSecuAV1, 0.5, 0.5);
+ // AV Flo (Spirit 2) : split 50/50 imposé par l'assurance
+ var lignesAV1 = lignesDynamiquesAV('spirit2', mAVFlo, bonusSecuAV1, 0.5, 0.5);
  blocs.push({ nom:labelAV1(), couleur:'var(--purple)', total:mAVFlo+bonusSecuAV1, lignes:lignesAV1 });
 
- // AV Karine : split selon stratégie (SCPI% / Fonds%)
+ // AV Karine (Avenir 2) : split selon stratégie (SCPI% / Fonds%)
  var pctStrAVKarine = pctSCPI + pctFonds;
  var cibleScpiKarine = pctStrAVKarine > 0 ? pctSCPI / pctStrAVKarine : 0.5;
  var cibleFondsKarine = 1 - cibleScpiKarine;
- var lignesAV2 = lignesDynamiquesAV('spirit2', mAVKarine, bonusSecuAV2, cibleScpiKarine, cibleFondsKarine);
+ var lignesAV2 = lignesDynamiquesAV('avenir2', mAVKarine, bonusSecuAV2, cibleScpiKarine, cibleFondsKarine);
  blocs.push({ nom:labelAV2(), couleur:'var(--purple)', total:mAVKarine+bonusSecuAV2, lignes:lignesAV2 });
 
  blocs.push({ nom:'La Première Brique', couleur:'var(--green)', total:mCrowd, lignes:[
