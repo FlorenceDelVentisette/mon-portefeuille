@@ -1349,15 +1349,45 @@ function renderDashboard() {
  return { annee: yr, situation: 0, apports: avParAn[yr].apports, encours: encours };
  });
 
- var crowdParAn = {};
+ // Crowdfunding : apports par année d'investissement, encours = valeur totale du portefeuille cette année-là
+ var crowdApportsParAn = {};
  DB.crowd.forEach(function(p) {
  var yr = p.date ? p.date.substring(0,4) : '?';
- if (!crowdParAn[yr]) crowdParAn[yr] = { apports: 0, encours: 0 };
- crowdParAn[yr].apports += p.montant;
- crowdParAn[yr].encours += Math.max(p.montant-p.capRemb,0) + p.capRemb + p.intPercus;
+ if (!crowdApportsParAn[yr]) crowdApportsParAn[yr] = 0;
+ crowdApportsParAn[yr] += p.montant||0;
  });
- var cRowsAuto = Object.keys(crowdParAn).sort().map(function(yr) {
- return { annee: yr, situation: 0, apports: crowdParAn[yr].apports, encours: crowdParAn[yr].encours };
+ var allCrowdYears = Object.keys(crowdApportsParAn).sort();
+ var currentYearStr = new Date().getFullYear().toString();
+ // Valeur totale actuelle du portefeuille crowd (tous projets)
+ var crowdValTotale = 0;
+ DB.crowd.forEach(function(p) {
+ var capR = p.capRemb||0, intP = p.intPercus||0;
+ crowdValTotale += Math.max((p.montant||0)-capR,0) + capR + intP;
+ });
+ var cRowsAuto = allCrowdYears.map(function(yr, i, arr) {
+ var apports = crowdApportsParAn[yr];
+ // Pour l'année en cours : valeur live ; pour les passées : capital investi cumulé jusqu'à cette année (approximation)
+ var encours;
+ if (yr === currentYearStr || i === arr.length - 1) {
+ encours = crowdValTotale;
+ } else {
+ // Somme des montants investis jusqu'à fin de cette année (capital déployé)
+ var cumul = 0;
+ DB.crowd.forEach(function(p) {
+ var pyr = p.date ? p.date.substring(0,4) : '?';
+ if (pyr <= yr) cumul += p.montant||0;
+ });
+ encours = cumul; // approximation : pas de remboursements survenus cette année-là
+ }
+ var situation = i === 0 ? 0 : (function() {
+ var cumul = 0;
+ DB.crowd.forEach(function(p) {
+ var pyr = p.date ? p.date.substring(0,4) : '?';
+ if (pyr < yr) cumul += p.montant||0;
+ });
+ return cumul;
+ }());
+ return { annee: yr, situation: situation, apports: apports, encours: encours };
  });
 
  var peParAn = {};
