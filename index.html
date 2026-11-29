@@ -388,7 +388,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
 <div class="page" id="page-investissement">
  <div class="grid3 mb12" id="invest-kpis"></div>
  <div class="panel mb12" style="padding:12px">
- <div class="panel-title" style="display:flex;justify-content:space-between;align-items:center"><span>🏦 Livret A</span><button class="btn btn-ghost btn-sm" onclick="majLivretA()">✏️ Modifier</button></div>
+ <div class="panel-title" style="display:flex;justify-content:space-between;align-items:center"><span id="label-livret-title">🏦 Livret A</span><button class="btn btn-ghost btn-sm" onclick="majLivretA()">✏️ Modifier</button></div>
  <div id="livret-a-info"></div>
  </div>
  <div class="btns">
@@ -778,6 +778,11 @@ function labelAV1() { return (DB.nomAV1||'Titulaire 1') + (DB.nomContratAV1 ? ' 
 function labelAV2() { return (DB.nomAV2||'Titulaire 2') + (DB.nomContratAV2 ? ' ('+DB.nomContratAV2+')' : ''); }
 function nomContrat1() { return DB.nomContratAV1 || 'Contrat AV 1'; }
 function nomContrat2() { return DB.nomContratAV2 || 'Contrat AV 2'; }
+function labelPEA() { return DB.nomPEA || 'Trade Republic'; }
+function labelCTO() { return DB.nomCTO || 'Trade Republic'; }
+function labelCrowd() { return DB.nomCrowd || 'La Première Brique'; }
+function labelPE() { return DB.nomPE || 'Fonds PE'; }
+function labelLivret() { return DB.nomLivret || 'Livret A'; }
 
 const firebaseConfig = {
  apiKey: "AIzaSyBDtbYmO8uQ8nH3y04mnCoIItQXYX4TQoI",
@@ -1109,6 +1114,11 @@ var DB = {
  nomAV2: '',
  nomContratAV1: '',
  nomContratAV2: '',
+ nomPEA: '',
+ nomCTO: '',
+ nomCrowd: '',
+ nomPE: '',
+ nomLivret: '',
  enveloppes: { bourse:true, av1:true, av2:true, crowd:true, pe:true, livretA:true },
  dateNaissance: null,
  tauxInvest: 6,
@@ -1979,7 +1989,7 @@ function renderMapSection(data, containerId, color, totalOverride) {
  { nom:'Assurance Vie', val:avVal, color:'var(--purple)', cible:null },
  { nom:'Crowdfunding', val:crowdVal2, color:'var(--green)', cible:_ce.pctCrowd },
  { nom:'Private Equity', val:peVal2, color:'var(--orange)', cible:_ce.pctPE },
- { nom:'Livret A', val:laVal, color:'var(--muted)', cible:null, cibleMt:_cibleLA },
+ { nom:labelLivret(), val:laVal, color:'var(--muted)', cible:null, cibleMt:_cibleLA },
  ];
  var maxEnv = Math.max.apply(null, enveloppes.map(function(e){
  var cm = e.cibleMt != null ? e.cibleMt : (e.cible ? totalAll*e.cible : 0);
@@ -2444,11 +2454,13 @@ function renderInvest() {
  var cibleAtteinte = soldeSecurite >= cibleSecurite;
 
  var laEl = document.getElementById('livret-a-info');
+ var labelLivretTitle = document.getElementById('label-livret-title');
+ if (labelLivretTitle) labelLivretTitle.textContent = '🏦 '+labelLivret();
  if (laEl) {
  var pctAtteintSec = cibleSecurite > 0 ? Math.min(100, soldeSecurite/cibleSecurite*100) : 100;
  laEl.innerHTML =
  '<div style="display:grid;grid-template-columns:repeat(2,1fr) repeat(2,1fr);gap:10px;margin-bottom:8px">'+
- '<div class="kpi" style="padding:8px"><div class="kl">Livret A (actuel)</div><div class="kv c-blue">'+fmt(soldeLivretA)+'</div></div>'+
+ '<div class="kpi" style="padding:8px"><div class="kl">'+labelLivret()+' (actuel)</div><div class="kv c-blue">'+fmt(soldeLivretA)+'</div></div>'+
  '<div class="kpi" style="padding:8px"><div class="kl">Fonds euros AV (actuel)</div><div class="kv c-blue">'+fmt(soldeFondsEuros)+'</div></div>'+
  '<div class="kpi" style="padding:8px"><div class="kl">Total sécurité</div><div class="kv '+(cibleAtteinte?'c-green':'c-orange')+'">'+fmt(soldeSecurite)+'</div></div>'+
  '<div class="kpi" style="padding:8px;cursor:pointer" onclick="majCibleLivretA('+cibleSecurite+')"><div class="kl">Cible (3× dép.) ✏️</div><div class="kv c-purple">'+fmt(cibleSecurite)+'</div></div>'+
@@ -2456,7 +2468,7 @@ function renderInvest() {
  '<div style="height:6px;background:var(--bg3);border-radius:3px;overflow:hidden">'+
  '<div style="height:100%;width:'+pctAtteintSec.toFixed(0)+'%;background:'+(pctAtteintSec>=100?'var(--green)':'var(--orange)')+';border-radius:3px;transition:width 0.3s"></div>'+
  '</div>'+
- '<div style="font-size:10px;color:var(--muted);margin-top:4px">'+pctAtteintSec.toFixed(0)+'% de la cible atteinte'+(cibleAtteinte?' — ✅ Cible atteinte, 3% redistribués sur SCPI/Crowd/PE':' — Livret A et Fonds euros à alimenter')+'</div>';
+ '<div style="font-size:10px;color:var(--muted);margin-top:4px">'+pctAtteintSec.toFixed(0)+'% de la cible atteinte'+(cibleAtteinte?' — ✅ Cible atteinte, 3% redistribués sur SCPI/Crowd/PE':' — '+labelLivret()+' et Fonds euros à alimenter')+'</div>';
  }
 
  var budgetBrut = CA * ((DB.tauxInvest||6)/100);
@@ -2672,23 +2684,23 @@ function renderInvest() {
 
  if (versementSecurite > 0) {
  envs.push({ nom:'🔐 Épargne sécurité', montant:versementSecurite, couleur:'var(--blue)',
- detail:'Livret A '+fmt(versementLivretA)+' + Fonds euros AV '+fmt(versementFondsEurosSecurite)+' — solde '+fmt(soldeSecurite)+' / cible '+fmt(cibleSecurite)});
+ detail:labelLivret()+' '+fmt(versementLivretA)+' + Fonds euros AV '+fmt(versementFondsEurosSecurite)+' — solde '+fmt(soldeSecurite)+' / cible '+fmt(cibleSecurite)});
  }
 
  envs = envs.concat([
- { nom:'PEA (Trade Republic)', montant:mPEA, couleur:'var(--blue)',
+ { nom:'PEA ('+labelPEA()+')', montant:mPEA, couleur:'var(--blue)',
  detail: [
  etfDetail('Monde', rMonde, mMonde, prixMonde),
  etfDetail('Émergents', rEmerg, mEmerg, prixEmerg),
  'PE '+fmt(mPE)
  ].join(' | ')
  },
- { nom:'CTO (Trade Republic)', montant:mCTO, cible:mCTO, report:0, couleur:'var(--yellow)',
+ { nom:'CTO ('+labelCTO()+')', montant:mCTO, cible:mCTO, report:0, couleur:'var(--yellow)',
  detail:'Or/Matieres prem. '+fmt(mOr)+(prixOr>0?' ('+fmt2(prixOr)+'/part)':'')+' | Tech '+fmt(mTech)+(prixTech>0?' ('+fmt2(prixTech)+'/part)':'')},
  { nom:labelAV1(), montant:mAVFlo, cible:mAVFloCumul, report:mAVFlo>0?0:mAVFloCumul, couleur:'var(--purple)', detail:mAVFloNote },
  { nom:labelAV2(), montant:mAVKarine, cible:mAVKarine, report:0, couleur:'var(--purple)',
  detail:'Monde/2 '+fmt(mMonde*0.5)+' | Émergents/2 '+fmt(mEmerg*0.5) },
- { nom:'La Premiere Brique', montant:mCrowd, cible:mCrowd, report:0, couleur:'var(--green)', detail:'Crowdfunding' },
+ { nom:labelCrowd(), montant:mCrowd, cible:mCrowd, report:0, couleur:'var(--green)', detail:'Crowdfunding' },
  ]);
 
  var hasReports = Object.keys(reports).length > 0;
@@ -2703,7 +2715,7 @@ function renderInvest() {
 
  if (versementSecurite > 0) {
  blocs.push({ nom:'🔐 Épargne sécurité', couleur:'var(--blue)', total: versementSecurite, lignes:[
- { label:'Livret A (50%)', mt: versementLivretA, note: 'Solde actuel : '+fmt(soldeLivretA)+' — saisie manuelle' },
+ { label:labelLivret()+' (50%)', mt: versementLivretA, note: 'Solde actuel : '+fmt(soldeLivretA)+' — saisie manuelle' },
  { label:'Fonds euros AV (50%)', mt: versementFondsEurosSecurite, note: 'Via versements AV — solde actuel : '+fmt(soldeFondsEuros) }
  ]});
  }
@@ -2722,9 +2734,9 @@ function renderInvest() {
  if (mSmallUS > 0 || rSmallUS.reporter) ajouterLigneETF('📉 ETF Small caps US (Russell 2000)', rSmallUS,  mSmallUS,  DB.prixLive&&DB.prixLive['Russell 2000']?DB.prixLive['Russell 2000']:0);
  if (mMonde   > 0 || rMonde.reporter)   ajouterLigneETF('🌐 ETF Monde (MSCI World)',           rMonde,    mMonde,    prixMonde);
  if (mPE > 0) lignesPEA.push({ label:'Private Equity', mt:mPE, note:'' });
- blocs.push({ nom:'PEA — Trade Republic', couleur:'var(--blue)', total:mPEA, lignes:lignesPEA });
+ blocs.push({ nom:'PEA — '+labelPEA(), couleur:'var(--blue)', total:mPEA, lignes:lignesPEA });
 
- blocs.push({ nom:'CTO — Trade Republic', couleur:'var(--yellow)', total:mCTO, lignes:[
+ blocs.push({ nom:'CTO — '+labelCTO(), couleur:'var(--yellow)', total:mCTO, lignes:[
  { label:'Or / Matières premières', mt:mOr, note: prixOr >0 ? 'part: '+fmt2(prixOr) : '' },
  { label:'💻 ETF Tech (Nasdaq/IA)', mt:mTech, note: rTech.reporter ? '⏳ Reporter — cumul '+fmt(rTech.report) : (rTech.parts?'× '+rTech.parts+(DB.prixLive&&DB.prixLive['Al & Big Data']?' @ '+fmt2(DB.prixLive['Al & Big Data']):''):'') },
  ]});
@@ -2799,7 +2811,7 @@ function renderInvest() {
  var lignesAV2 = lignesDynamiquesAV('avenir2', mAVKarine, bonusSecuAV2Total, cibleScpiKarine, cibleFondsKarine);
  blocs.push({ nom:labelAV2(), couleur:'var(--purple)', total:mAVKarine+bonusSecuAV2Total, lignes:lignesAV2 });
 
- blocs.push({ nom:'La Première Brique', couleur:'var(--green)', total:mCrowd, lignes:[
+ blocs.push({ nom:labelCrowd(), couleur:'var(--green)', total:mCrowd, lignes:[
  { label:'Crowdfunding immobilier', mt:mCrowd, note:'' }
  ]});
 
@@ -4018,45 +4030,45 @@ function renderStrategie() {
  var pCTO = pETFtotal - pPEA + pOr;      // 5% ETF Tech + Or en CTO
  // Répartition interne ETF (110-âge pour le total, sous-répartition fixe)
  var etfSousDetail = 'USA large caps 55% · Europe 22% · Émergents 13% · Small caps US 5%. Exonéré IR après 5 ans. Règle 110−âge : '+pA+'% actions.';
- strategies.push({ rang:1, icon:'📈', nom:'ETF Actions — PEA', enveloppe:'PEA (Trade Republic)', detail:etfSousDetail, pct:pPEA, color:'var(--blue)', actif:'etf', sousRepartition:[
+ strategies.push({ rang:1, icon:'📈', nom:'ETF Actions — PEA', enveloppe:'PEA ('+labelPEA()+')', detail:etfSousDetail, pct:pPEA, color:'var(--blue)', actif:'etf', sousRepartition:[
   { label:'🇺🇸 USA large caps', pct:55 },
   { label:'🇪🇺 Europe',         pct:22 },
   { label:'🌏 Émergents',       pct:13 },
   { label:'📉 Small caps US',   pct: 5 }
  ]});
- strategies.push({ rang:2, icon:'💻', nom:'ETF Tech + Or — CTO', enveloppe:'CTO (Trade Republic)', detail:'ETF Tech (IA) 5% + Or/matières premières 5%. Flat tax 31,4%.', pct:pCTO, color:'var(--yellow)', actif:'cto' });
- strategies.push({ rang:3, icon:'🏢', nom:'SCPI — '+scpiNPenv, enveloppe:scpiNPenv === 'AV' ? 'AV Spirit 2 (Linxea)' : 'Direct — min '+scpiMinDirect+'EUR', detail:'Décote 30-40%. Zéro fiscalité. '+scpiNPraison, pct:pSCPI, color:'var(--purple)', actif:'scpi', badge:scpiNPenv === 'AV' ? 'En AV' : 'En direct' });
- strategies.push({ rang:4, icon:'🏗️', nom:'Crowdfunding', enveloppe:'La Première Brique', detail:'Rendement 8-12% brut. Horizon 12-24 mois.', pct:pCrowd, color:'var(--green)', actif:'crowd' });
- strategies.push({ rang:5, icon:'💼', nom:'Private Equity', enveloppe:'Fonds PE', detail:'Horizon 5-10 ans. Rendement 10-15%.', pct:pPE, color:'var(--orange)', actif:'pe' });
- strategies.push({ rang:6, icon:'🔐', nom:'Épargne sécurité', enveloppe:'Livret A (50%) + Fonds euros AV (50%)', detail:'Cible : 3× dépenses mensuelles. Livret A saisi manuellement. Fonds euros via AV ('+nomContrat1()+' + '+nomContrat2()+'). Redistribué sur SCPI/Crowd/PE une fois cible atteinte.', pct:pEpSec, color:'var(--blue)', actif:'livretA' });
+ strategies.push({ rang:2, icon:'💻', nom:'ETF Tech + Or — CTO', enveloppe:'CTO ('+labelCTO()+')', detail:'ETF Tech (IA) 5% + Or/matières premières 5%. Flat tax 31,4%.', pct:pCTO, color:'var(--yellow)', actif:'cto' });
+ strategies.push({ rang:3, icon:'🏢', nom:'SCPI — '+scpiNPenv, enveloppe:scpiNPenv === 'AV' ? 'Assurance Vie' : 'Direct — min '+scpiMinDirect+'EUR', detail:'Décote 30-40%. Zéro fiscalité. '+scpiNPraison, pct:pSCPI, color:'var(--purple)', actif:'scpi', badge:scpiNPenv === 'AV' ? 'En AV' : 'En direct' });
+ strategies.push({ rang:4, icon:'🏗️', nom:'Crowdfunding', enveloppe:labelCrowd(), detail:'Rendement 8-12% brut. Horizon 12-24 mois.', pct:pCrowd, color:'var(--green)', actif:'crowd' });
+ strategies.push({ rang:5, icon:'💼', nom:'Private Equity', enveloppe:labelPE(), detail:'Horizon 5-10 ans. Rendement 10-15%.', pct:pPE, color:'var(--orange)', actif:'pe' });
+ strategies.push({ rang:6, icon:'🔐', nom:'Épargne sécurité', enveloppe:labelLivret()+' (50%) + Fonds euros AV (50%)', detail:'Cible : 3× dépenses mensuelles. '+labelLivret()+' saisi manuellement. Fonds euros via AV ('+nomContrat1()+' + '+nomContrat2()+'). Redistribué sur SCPI/Crowd/PE une fois cible atteinte.', pct:pEpSec, color:'var(--blue)', actif:'livretA' });
  } else if (obj === 'revenus') {
  strategies = [
- { rang:1, icon:'🏢', nom:'SCPI pleine propriété — AV', enveloppe:nomContrat1()+' (Linxea)', detail:'Loyers mensuels. Fiscalité AV après 8 ans (7,5%+PS (18,6%)). Abattement 9 200€/an couple.', pct:35, color:'var(--purple)', actif:'scpi' },
- { rang:2, icon:'🏗️', nom:'Crowdfunding immobilier', enveloppe:'La Première Brique', detail:'Intérêts réguliers 8-12%. Capital remboursé à terme. Diversifier sur 5+ projets.', pct:25, color:'var(--green)', actif:'crowd' },
- { rang:3, icon:'📈', nom:'ETF dividendes — CTO', enveloppe:'CTO (Trade Republic)', detail:'ETF à dividendes pour revenus réguliers. Flat tax 31,4%. Réinvestir ou percevoir.', pct:20, color:'var(--yellow)', actif:'cto' },
- { rang:4, icon:'💼', nom:'Private Equity — distributions', enveloppe:'Fonds PE', detail:'Certains fonds distribuent des revenus annuels. Vérifier la politique de distribution.', pct:10, color:'var(--orange)', actif:'pe' },
- { rang:5, icon:'🏦', nom:'Fond euros — Sécurité', enveloppe:'Avenir 2 (Linxea)', detail:'Capital garanti. Rendement 3-4%. Disponible à tout moment.', pct:10, color:'var(--muted)', actif:'fonds' },
+ { rang:1, icon:'🏢', nom:'SCPI pleine propriété — AV', enveloppe:nomContrat1(), detail:'Loyers mensuels. Fiscalité AV après 8 ans (7,5%+PS (18,6%)). Abattement 9 200€/an couple.', pct:35, color:'var(--purple)', actif:'scpi' },
+ { rang:2, icon:'🏗️', nom:'Crowdfunding immobilier', enveloppe:labelCrowd(), detail:'Intérêts réguliers 8-12%. Capital remboursé à terme. Diversifier sur 5+ projets.', pct:25, color:'var(--green)', actif:'crowd' },
+ { rang:3, icon:'📈', nom:'ETF dividendes — CTO', enveloppe:'CTO ('+labelCTO()+')', detail:'ETF à dividendes pour revenus réguliers. Flat tax 31,4%. Réinvestir ou percevoir.', pct:20, color:'var(--yellow)', actif:'cto' },
+ { rang:4, icon:'💼', nom:'Private Equity — distributions', enveloppe:labelPE(), detail:'Certains fonds distribuent des revenus annuels. Vérifier la politique de distribution.', pct:10, color:'var(--orange)', actif:'pe' },
+ { rang:5, icon:'🏦', nom:'Fond euros — Sécurité', enveloppe:nomContrat2(), detail:'Capital garanti. Rendement 3-4%. Disponible à tout moment.', pct:10, color:'var(--muted)', actif:'fonds' },
  ];
  } else if (obj === 'capital') {
  strategies = [
- { rang:1, icon:'📈', nom:'ETF Actions — PEA (max)', enveloppe:'PEA (Trade Republic) — plafond 150 000€', detail:'MSCI World + S&P 500 + Europe + Émergents. Capitalisation pure. Exonéré IR après 5 ans. Priorité absolue.', pct:60, color:'var(--blue)', actif:'etf' },
- { rang:2, icon:'💻', nom:'ETF Tech — CTO', enveloppe:'CTO (Trade Republic)', detail:'Surexposition Tech/IA pour potentiel de croissance élevé. Flat tax 31,4%.', pct:15, color:'var(--yellow)', actif:'cto' },
- { rang:3, icon:'🏗️', nom:'Crowdfunding immobilier', enveloppe:'La Première Brique', detail:'Rendement élevé 8-12%. Réinvestir les remboursements de capital.', pct:15, color:'var(--green)', actif:'crowd' },
- { rang:4, icon:'💼', nom:'Private Equity', enveloppe:'Fonds PE', detail:'Fort potentiel de valorisation. Horizon 8-10 ans. Rendement cible 10-15%.', pct:10, color:'var(--orange)', actif:'pe' },
+ { rang:1, icon:'📈', nom:'ETF Actions — PEA (max)', enveloppe:'PEA ('+labelPEA()+') — plafond 150 000€', detail:'MSCI World + S&P 500 + Europe + Émergents. Capitalisation pure. Exonéré IR après 5 ans. Priorité absolue.', pct:60, color:'var(--blue)', actif:'etf' },
+ { rang:2, icon:'💻', nom:'ETF Tech — CTO', enveloppe:'CTO ('+labelCTO()+')', detail:'Surexposition Tech/IA pour potentiel de croissance élevé. Flat tax 31,4%.', pct:15, color:'var(--yellow)', actif:'cto' },
+ { rang:3, icon:'🏗️', nom:'Crowdfunding immobilier', enveloppe:labelCrowd(), detail:'Rendement élevé 8-12%. Réinvestir les remboursements de capital.', pct:15, color:'var(--green)', actif:'crowd' },
+ { rang:4, icon:'💼', nom:'Private Equity', enveloppe:labelPE(), detail:'Fort potentiel de valorisation. Horizon 8-10 ans. Rendement cible 10-15%.', pct:10, color:'var(--orange)', actif:'pe' },
  ];
  } else if (obj === 'fiscalite') {
  strategies = [
- { rang:1, icon:'🏢', nom:'SCPI nue-propriété', enveloppe:ifi==='oui'?'Direct (hors IFI)':'AV Spirit 2', detail:'Zéro imposition pendant le démembrement. '+(ifi==='oui'?'NP non comptée dans assiette IFI.':'Combinée AV pour double avantage fiscal.'), pct:30, color:'var(--purple)', actif:'scpi', badge:'🔑 Avantage fiscal' },
- { rang:2, icon:'📈', nom:'ETF — PEA', enveloppe:'PEA (Trade Republic)', detail:'Exonéré IR après 5 ans (PS 18,6% seulement). Idéal TMI '+tmi+'%.', pct:40, color:'var(--blue)', actif:'etf' },
+ { rang:1, icon:'🏢', nom:'SCPI nue-propriété', enveloppe:ifi==='oui'?'Direct (hors IFI)':nomContrat1(), detail:'Zéro imposition pendant le démembrement. '+(ifi==='oui'?'NP non comptée dans assiette IFI.':'Combinée AV pour double avantage fiscal.'), pct:30, color:'var(--purple)', actif:'scpi', badge:'🔑 Avantage fiscal' },
+ { rang:2, icon:'📈', nom:'ETF — PEA', enveloppe:'PEA ('+labelPEA()+')', detail:'Exonéré IR après 5 ans (PS 18,6% seulement). Idéal TMI '+tmi+'%.', pct:40, color:'var(--blue)', actif:'etf' },
  { rang:3, icon:'🛡️', nom:'AV — abattement annuel', enveloppe:nomContrat1()+' + '+nomContrat2(), detail:'Abattement 9 200€/an couple après 8 ans. Utiliser chaque année pour retrait optimisé.', pct:20, color:'var(--green)', actif:'fonds' },
- { rang:4, icon:'🏗️', nom:'Crowdfunding — dispense précompte', enveloppe:'La Première Brique', detail:'RFR < 50 000€ couple → dispense de précompte. Formulaire 2041-E avant le 30/11.', pct:10, color:'var(--orange)', actif:'crowd' },
+ { rang:4, icon:'🏗️', nom:'Crowdfunding — dispense précompte', enveloppe:labelCrowd(), detail:'RFR < 50 000€ couple → dispense de précompte. Formulaire 2041-E avant le 30/11.', pct:10, color:'var(--orange)', actif:'crowd' },
  ];
  } else if (obj === 'transmission') {
  strategies = [
  { rang:1, icon:'🛡️', nom:'AV — clauses nominatives', enveloppe:nomContrat1()+' + '+nomContrat2(), detail:'152 500€ exonérés par bénéficiaire. Nommer prénom + nom + date de naissance. Verser avant 70 ans.', pct:35, color:'var(--purple)', actif:'fonds', badge:'🏆 Priorité 1' },
  { rang:2, icon:'🏢', nom:'SCPI démembrement viager', enveloppe:'Direct', detail:'Tu gardes l usufruit (loyers jusqu a ton deces). Tes enfants ont la nue-propriete. Ils recuperent la pleine propriete sans frais a ton deces.', pct:25, color:'var(--blue)', actif:'scpi' },
  { rang:3, icon:'🎁', nom:'Donations + PE', enveloppe:'Donation directe', detail:'100 000 EUR par enfant tous les 15 ans. Donner des parts de PE ou ETF. Abattement renouvelable.', pct:20, color:'var(--green)', actif:'pe' },
- { rang:4, icon:'📈', nom:'ETF PEA — capitalisation', enveloppe:'PEA (Trade Republic)', detail:'Capitalisation silencieuse. Pas de fiscalité annuelle. Transmettre via succession avec abattement.', pct:20, color:'var(--yellow)', actif:'etf' },
+ { rang:4, icon:'📈', nom:'ETF PEA — capitalisation', enveloppe:'PEA ('+labelPEA()+')', detail:'Capitalisation silencieuse. Pas de fiscalité annuelle. Transmettre via succession avec abattement.', pct:20, color:'var(--yellow)', actif:'etf' },
  ];
  }
 
@@ -4671,6 +4683,11 @@ function ouvrirParametres() {
  document.getElementById('param-contrat-av1').value = DB.nomContratAV1 || '';
  document.getElementById('param-nom-av2').value = DB.nomAV2 || '';
  document.getElementById('param-contrat-av2').value = DB.nomContratAV2 || '';
+ document.getElementById('param-nom-pea').value = DB.nomPEA || '';
+ document.getElementById('param-nom-cto').value = DB.nomCTO || '';
+ document.getElementById('param-nom-crowd').value = DB.nomCrowd || '';
+ document.getElementById('param-nom-pe').value = DB.nomPE || '';
+ document.getElementById('param-nom-livret').value = DB.nomLivret || '';
  ouvrirModal('modal-params');
 }
 function majEnveloppes() {
@@ -4686,6 +4703,11 @@ function validerParametres() {
  DB.nomContratAV1 = document.getElementById('param-contrat-av1').value || '';
  DB.nomAV2 = document.getElementById('param-nom-av2').value || '';
  DB.nomContratAV2 = document.getElementById('param-contrat-av2').value || '';
+ DB.nomPEA = document.getElementById('param-nom-pea').value || '';
+ DB.nomCTO = document.getElementById('param-nom-cto').value || '';
+ DB.nomCrowd = document.getElementById('param-nom-crowd').value || '';
+ DB.nomPE = document.getElementById('param-nom-pe').value || '';
+ DB.nomLivret = document.getElementById('param-nom-livret').value || '';
  save(); sauvegarderFirebase();
  fermerModal('modal-params');
  majVisibiliteOnglets();
@@ -5231,6 +5253,14 @@ setTimeout(function() {
  <div class="frow"><label>Nom contrat AV 1</label><input type="text" id="param-contrat-av1" placeholder="ex: Spirit 2"></div>
  <div class="frow"><label>Titulaire AV 2</label><input type="text" id="param-nom-av2" placeholder="ex: conjoint"></div>
  <div class="frow"><label>Nom contrat AV 2</label><input type="text" id="param-contrat-av2" placeholder="ex: Avenir 2"></div>
+ </div>
+ <div style="font-size:11px;color:var(--purple);font-weight:700;margin:12px 0 8px">🏦 Noms des plateformes</div>
+ <div class="fgrid">
+ <div class="frow"><label>Courtier PEA</label><input type="text" id="param-nom-pea" placeholder="ex: Trade Republic"></div>
+ <div class="frow"><label>Courtier CTO</label><input type="text" id="param-nom-cto" placeholder="ex: Trade Republic"></div>
+ <div class="frow"><label>Crowdfunding</label><input type="text" id="param-nom-crowd" placeholder="ex: La Première Brique"></div>
+ <div class="frow"><label>Private Equity</label><input type="text" id="param-nom-pe" placeholder="ex: Fonds PE"></div>
+ <div class="frow"><label>Livret</label><input type="text" id="param-nom-livret" placeholder="ex: Livret A"></div>
  </div>
  <div class="modal-btns">
  <button class="btn btn-purple" onclick="validerParametres()">Enregistrer</button>
