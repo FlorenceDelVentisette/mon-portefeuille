@@ -2238,7 +2238,6 @@ function renderAV() {
 
  function renderContrat(key, containerId) {
  var lignes=DB.av[key]; var cInv=0, cVal=0, cFrais=0;
- var cInv=0, cVal=0, cFrais=0;
  var h='<table><thead><tr><th>Support</th><th>Type</th><th class="r">Parts</th><th class="r">PRU</th><th class="r">Prix act.</th><th class="r">Valeur</th><th class="r">Gain</th><th class="r">Perf</th><th class="r c-orange">Frais €</th><th></th></tr></thead><tbody>';
  lignes.forEach(function(l,i){
  var c=calcAV(l); cInv+=c.inv; cVal+=c.val;
@@ -3266,8 +3265,9 @@ function calcSimRetrait() {
  if (!montant) return;
  var partCap = montant * pctCap;
  var partGains = montant * (1 - pctCap);
- var abatRestant = Math.max(9200 - 0, 0); // simplifié
- var gainsNetAbat = Math.max(partGains - abatRestant, 0);
+ var abatEl = document.getElementById('abat');
+ var abattement = abatEl ? (abatEl.value == 1 ? 9200 : 4600) : 9200; // couple ou célibataire
+ var gainsNetAbat = Math.max(partGains - abattement, 0);
  var ir_flat = gainsNetAbat * 0.075;
  var ir_tmi = gainsNetAbat * (tmi/100);
  var ps = gainsNetAbat * 0.186;
@@ -5080,6 +5080,79 @@ chargerDB();
 document.getElementById('navDate').textContent = new Date().toLocaleDateString('fr-FR');
 document.getElementById('invest-mois').value = new Date().getMonth();
 chargerSim();
+
+// Figer automatiquement l'année précédente au 1er passage de la nouvelle année
+(function figerAnneePrecedente() {
+  var anneeActuelle = new Date().getFullYear();
+  var cle = 'portefeuille_annee_figee';
+  var derniereAnneeFigee = parseInt(localStorage.getItem(cle) || '0');
+  if (derniereAnneeFigee >= anneeActuelle) return; // déjà fait cette année
+
+  var anneeAFiger = String(anneeActuelle - 1);
+  if (!DB.annuel) DB.annuel = { bourse:[], av:[], crowd:[], pe:[] };
+
+  function dejaSauvegarde(env, annee) {
+    return (DB.annuel[env]||[]).some(function(r){ return String(r.annee) === annee; });
+  }
+
+  // Bourse
+  if (!dejaSauvegarde('bourse', anneeAFiger)) {
+    var bVal = 0;
+    var pos = calcPositions();
+    Object.values(pos).forEach(function(p){ if(p.qte>0) bVal += p.sommeLive; });
+    var bInvTotal = 0;
+    DB.bourse.transactions.forEach(function(t){
+      var qteAbs = Math.abs(t.qte);
+      if (t.type === 'achat') bInvTotal += qteAbs * t.prix + (t.frais||0);
+      else bInvTotal -= qteAbs * t.prix - (t.frais||0);
+    });
+    if (bVal > 0 || bInvTotal > 0) {
+      var prevBourse = DB.annuel.bourse.filter(function(r){ return String(r.annee) < anneeAFiger; });
+      var sit = prevBourse.length ? prevBourse[prevBourse.length-1].encours : 0;
+      DB.annuel.bourse.push({ annee: anneeAFiger, situation: sit, apports: bInvTotal, encours: bVal });
+      DB.annuel.bourse.sort(function(a,b){ return a.annee - b.annee; });
+    }
+  }
+
+  // AV
+  if (!dejaSauvegarde('av', anneeAFiger)) {
+    var avVal = 0;
+    ['avenir2','spirit2'].forEach(function(k){
+      DB.av[k].forEach(function(l){ var c=calcAV(l); avVal+=c.val; });
+    });
+    var avApports = 0;
+    (DB.av.transactions||[]).forEach(function(t){
+      var montant = (+(t.parts||1)) * (+(t.prix||0));
+      if (t.type === 'achat') avApports += montant + (+(t.frais||0));
+      else if (t.type === 'vente') avApports -= montant;
+    });
+    if (avVal > 0 || avApports > 0) {
+      var prevAV = DB.annuel.av.filter(function(r){ return String(r.annee) < anneeAFiger; });
+      var sitAV = prevAV.length ? prevAV[prevAV.length-1].encours : 0;
+      DB.annuel.av.push({ annee: anneeAFiger, situation: sitAV, apports: avApports, encours: avVal });
+      DB.annuel.av.sort(function(a,b){ return a.annee - b.annee; });
+    }
+  }
+
+  // PE
+  if (!dejaSauvegarde('pe', anneeAFiger)) {
+    var peVal = 0;
+    var peApports = 0;
+    DB.pe.forEach(function(a){ peVal += a.parts * a.prixActuel; peApports += a.parts * a.prixAchat; });
+    if (peVal > 0 || peApports > 0) {
+      var prevPE = DB.annuel.pe.filter(function(r){ return String(r.annee) < anneeAFiger; });
+      var sitPE = prevPE.length ? prevPE[prevPE.length-1].encours : 0;
+      DB.annuel.pe.push({ annee: anneeAFiger, situation: sitPE, apports: peApports, encours: peVal });
+      DB.annuel.pe.sort(function(a,b){ return a.annee - b.annee; });
+    }
+  }
+
+  sauvegarder();
+  sauvegarderFirebase();
+  localStorage.setItem(cle, String(anneeActuelle));
+  console.log('[Portefeuille] Année ' + anneeAFiger + ' figée automatiquement.');
+})();
+
 renderDashboard();
 
 setTimeout(function() {
