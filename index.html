@@ -1244,8 +1244,9 @@ function renderDashboard() {
 
  var cInv=0, cVal=0;
  DB.crowd.forEach(function(p){
- cInv += p.montant;
- cVal += Math.max(p.montant-p.capRemb,0) + p.capRemb + p.intPercus;
+ var capR = p.capRemb||0, intP = p.intPercus||0;
+ cInv += p.montant||0;
+ cVal += Math.max((p.montant||0)-capR,0) + capR + intP;
  });
 
  var peInv=0, peVal=0;
