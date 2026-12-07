@@ -264,8 +264,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <button class="btn btn-orange btn-sm" onclick="ouvrirModalTransaction('vente')">− Vente</button>
  <button class="btn btn-ghost btn-sm" onclick="majPrixLiveBourse()">🔄 Prix live</button>
  <button class="btn btn-ghost btn-sm" onclick="document.getElementById('tr-csv-input').click()">📥 Import TR</button>
- <button class="btn btn-ghost btn-sm" onclick="if(confirm('Réimporter tout le CSV depuis zéro ? Toutes les transactions et PE issus de Trade Republic seront supprimés.')){DB.bourse.transactions=DB.bourse.transactions.filter(t=>!t.trTxId);DB.pe=DB.pe.filter(p=>!p.trTxId);DB.trImportIds=[];save();sauvegarderFirebase();toast('Données TR supprimées — relance l\'import','var(--blue)');}">🔁 Reset import TR</button>
- <input type="file" id="tr-csv-input" accept=".csv" style="display:none" onchange="importerCSVTradeRepublic(this)">
+  <input type="file" id="tr-csv-input" accept=".csv" style="display:none" onchange="importerCSVTradeRepublic(this)">
  </div>
  <div class="grid2 mb12">
  <div class="panel">
@@ -4771,6 +4770,8 @@ function validerCrowd(){
 function supprimerCrowd(idx){ if(!confirm('Supprimer "'+DB.crowd[idx].nom+'" ?')) return; DB.crowd.splice(idx,1); save(); renderCrowd(); }
 
 function ouvrirModalPE(){
+ document.getElementById('mpe-titre').textContent='Nouvel achat Private Equity';
+ document.getElementById('mpe-idx').value='';
  document.getElementById('mpe-nom').value='EQT';
  document.getElementById('mpe-date').value=new Date().toISOString().split('T')[0];
  document.getElementById('mpe-parts').value='';
@@ -4778,7 +4779,19 @@ function ouvrirModalPE(){
  document.getElementById('mpe-prixC').value='';
  ouvrirModal('modal-pe');
 }
+function editerPE(i){
+ var a=DB.pe[i];
+ document.getElementById('mpe-titre').textContent='Modifier ligne PE';
+ document.getElementById('mpe-idx').value=i;
+ document.getElementById('mpe-nom').value=a.nom||'';
+ document.getElementById('mpe-date').value=a.date||'';
+ document.getElementById('mpe-parts').value=a.parts||'';
+ document.getElementById('mpe-prixA').value=a.prixAchat||'';
+ document.getElementById('mpe-prixC').value=a.prixActuel||'';
+ ouvrirModal('modal-pe');
+}
 function validerPE(){
+ var idx=document.getElementById('mpe-idx').value;
  var a={ nom:document.getElementById('mpe-nom').value, date:document.getElementById('mpe-date').value,
  parts:+document.getElementById('mpe-parts').value, prixAchat:+document.getElementById('mpe-prixA').value,
  prixActuel:+document.getElementById('mpe-prixC').value,
@@ -4786,11 +4799,19 @@ function validerPE(){
  revenus:+(document.getElementById('mpe-revenus')?document.getElementById('mpe-revenus').value:0)||0
  };
  if(!a.nom||!a.parts||!a.prixAchat){toast('Remplis les champs obligatoires !','var(--red)');return;}
- DB.pe.push(a);
- save();fermerModal('modal-pe');renderPE();toast('PE ajoute !');
+ if(idx!==''){
+  var old=DB.pe[+idx];
+  a.rendement=old.rendement||0; a.revenus=old.revenus||0; a.trTxId=old.trTxId;
+  DB.pe[+idx]=a;
+  toast('Ligne PE modifiée !');
+ } else {
+  DB.pe.push(a);
+  toast('PE ajouté !');
+ }
+ save();sauvegarderFirebase();fermerModal('modal-pe');renderPE();
 }
 
-function supprimerPE(idx){ if(!confirm('Supprimer ?')) return; DB.pe.splice(idx,1); save(); renderPE(); }
+function supprimerPE(idx){ if(!confirm('Supprimer ?')) return; DB.pe.splice(idx,1); save(); sauvegarderFirebase(); renderPE(); }
 
 document.querySelectorAll('.modal-bg').forEach(function(m){
  m.addEventListener('click',function(e){ if(e.target===m) m.classList.remove('show'); });
