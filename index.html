@@ -264,7 +264,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <button class="btn btn-orange btn-sm" onclick="ouvrirModalTransaction('vente')">− Vente</button>
  <button class="btn btn-ghost btn-sm" onclick="majPrixLiveBourse()">🔄 Prix live</button>
  <button class="btn btn-ghost btn-sm" onclick="document.getElementById('tr-csv-input').click()">📥 Import TR</button>
- <button class="btn btn-ghost btn-sm" onclick="if(confirm('Réimporter tout le CSV depuis zéro (supprime la mémoire des imports précédents) ?')){DB.trImportIds=[];save();sauvegarderFirebase();toast('Mémoire import effacée — relance l\'import','var(--blue)');}">🔁 Reset import TR</button>
+ <button class="btn btn-ghost btn-sm" onclick="if(confirm('Réimporter tout le CSV depuis zéro ? Toutes les transactions et PE issus de Trade Republic seront supprimés.')){DB.bourse.transactions=DB.bourse.transactions.filter(t=>!t.trTxId);DB.pe=DB.pe.filter(p=>!p.trTxId);DB.trImportIds=[];save();sauvegarderFirebase();toast('Données TR supprimées — relance l\'import','var(--blue)');}">🔁 Reset import TR</button>
  <input type="file" id="tr-csv-input" accept=".csv" style="display:none" onchange="importerCSVTradeRepublic(this)">
  </div>
  <div class="grid2 mb12">
