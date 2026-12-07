@@ -2397,7 +2397,7 @@ function renderPE() {
  h+='<tr><td class="bold">'+a.nom+'</td><td class="c-muted">'+a.date+'</td>'+
  '<td class="r">'+fmtN(a.parts,4)+'</td>'+
  '<td class="r">'+fmt2(a.prixAchat)+'</td>'+
- '<td class="r"><input type="number" class="inp-sm" value="'+a.prixActuel+'" step="0.01" onchange="DB.pe['+i+'].prixActuel=+this.value;renderPE();save()"></td>'+
+ '<td class="r"><input type="number" class="inp-sm" value="'+a.prixActuel+'" step="0.01" onchange="DB.pe['+i+'].prixActuel=+this.value;renderPE();save();sauvegarderFirebase()"></td>'+
  '<td class="r">'+fmt(inv)+'</td>'+
  '<td class="r c-orange bold">'+fmt(val)+'</td>'+
  '<td class="r '+cc(g)+'">'+fmt2(g)+'</td>'+
