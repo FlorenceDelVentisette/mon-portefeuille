@@ -4405,6 +4405,24 @@ var TR_ETF_NOMS = {
   'IE000DQLYVB9': 'S&P 500 Swap'
 };
 
+// Mapping ISIN → ticker Yahoo Finance pour le prix live
+var TR_ETF_TICKERS = {
+  'IE00BGV5VN51': 'XAIX.DE',
+  'IE00BD4TXV59': 'UB0C.DE',
+  'FR0013416716': 'GOLD.PA',
+  'LU0908500753': 'MEU.PA',
+  'LU2089238898': 'PRGE.PA',
+  'LU1407888137': 'U13H.PA',
+  'LU1650487413': 'CB13.PA',
+  'IE00BGDQ0L74': 'IPRP.AS',
+  // PEA
+  'FR0013412020': 'PAEEM.PA',
+  'FR0011550193': 'ESE.PA',
+  'FR0011871128': 'PAASI.PA',
+  'FR001400U5Q4': 'WLDPU.PA',
+  'IE000DQLYVB9': 'SPEA.PA'
+};
+
 function importerCSVTradeRepublic(input) {
   var file = input.files[0];
   if (!file) return;
@@ -4490,6 +4508,7 @@ function importerCSVTradeRepublic(input) {
       if (category === 'TRADING' && (type === 'BUY' || type === 'SELL') && assetCls === 'FUND') {
         var env = (account === 'PEA') ? 'PEA' : 'CTO';
         var nom = TR_ETF_NOMS[symbol] || col(row, 'name') || symbol;
+        var ticker = TR_ETF_TICKERS[symbol] || null;
         var qte = Math.abs(shares);
         var frais = Math.abs(fee) || 0;
         var typeOp = (type === 'BUY') ? 'achat' : 'vente';
@@ -4502,10 +4521,17 @@ function importerCSVTradeRepublic(input) {
           if (existeDeja) { nbDuplicate++; continue; }
         }
 
-        // Créer position si inexistante
+        // Créer position si inexistante, ou renseigner le ticker si manquant
         var pos = DB.bourse.positions.find(function(p){ return p.nom === nom && p.env === env; });
         if (!pos) {
-          DB.bourse.positions.push({ nom:nom, env:env, qte:0, pru:0, prixLive:price, ticker:symbol||null });
+          DB.bourse.positions.push({ nom:nom, env:env, qte:0, pru:0, prixLive:price, ticker:ticker });
+        } else if (ticker && !pos.ticker) {
+          pos.ticker = ticker;
+        }
+        // Mettre à jour le mapping tickers global
+        if (ticker) {
+          if (!DB.tickers) DB.tickers = {};
+          DB.tickers[nom] = ticker;
         }
 
         DB.bourse.transactions.push({
@@ -4516,6 +4542,7 @@ function importerCSVTradeRepublic(input) {
           qte: qte,
           prix: price,
           frais: frais,
+          ticker: ticker || undefined,
           trTxId: txId || null
         });
         nbBourse++;
