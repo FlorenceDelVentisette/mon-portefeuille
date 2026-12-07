@@ -4390,20 +4390,20 @@ function supprimerTransaction(idx){ if(!confirm('Supprimer ?')) return; DB.bours
 
 // ── Import Trade Republic CSV ──────────────────────────────────────────────
 var TR_ETF_NOMS = {
-  'IE00BGV5VN51': 'AI & Big Data',
-  'IE00BD4TXV59': 'MSCI World',
-  'FR0013416716': 'Or physique',
-  'LU0908500753': 'Stoxx Europe 600',
-  'LU2089238898': 'Euro Gov',
-  'LU1407888137': 'US Treasury 7-10Y',
-  'LU1650487413': 'Euro Gov Bond 1-3Y',
-  'IE00BGDQ0L74': 'European Property',
+  'IE00BGV5VN51': 'AI & Big Data (XAIX)',
+  'IE00BD4TXV59': 'MSCI World (UB0C)',
+  'FR0013416716': 'Or physique (GOLD)',
+  'LU0908500753': 'Stoxx Europe 600 (MEU)',
+  'LU2089238898': 'Euro Gov (PRGE)',
+  'LU1407888137': 'US Treasury 7-10Y (U13H)',
+  'LU1650487413': 'Euro Gov Bond 1-3Y (CB13)',
+  'IE00BGDQ0L74': 'European Property (IPRP)',
   // PEA
-  'FR0013412020': 'MSCI Emerging Markets',
-  'FR0011550193': 'Stoxx Europe 600',
-  'FR0011871128': 'S&P 500',
-  'FR001400U5Q4': 'MSCI World',
-  'IE000DQLYVB9': 'S&P 500 Swap'
+  'FR0013412020': 'MSCI Emerging Markets (PAEEM)',
+  'FR0011550193': 'Stoxx Europe 600 (ESE)',
+  'FR0011871128': 'S&P 500 (PAASI)',
+  'FR001400U5Q4': 'MSCI World (WLDPU)',
+  'IE000DQLYVB9': 'S&P 500 Swap (SPEA)'
 };
 
 // Mapping ISIN → ticker Yahoo Finance pour le prix live
