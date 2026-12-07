@@ -263,6 +263,8 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <button class="btn btn-green btn-sm" onclick="ouvrirModalTransaction('achat')">+ Achat</button>
  <button class="btn btn-orange btn-sm" onclick="ouvrirModalTransaction('vente')">− Vente</button>
  <button class="btn btn-ghost btn-sm" onclick="majPrixLiveBourse()">🔄 Prix live</button>
+ <button class="btn btn-ghost btn-sm" onclick="document.getElementById('tr-csv-input').click()">📥 Import TR</button>
+ <input type="file" id="tr-csv-input" accept=".csv" style="display:none" onchange="importerCSVTradeRepublic(this)">
  </div>
  <div class="grid2 mb12">
  <div class="panel">
@@ -4384,6 +4386,159 @@ function validerTransaction(){
  toast('Transaction enregistree !');
 }
 function supprimerTransaction(idx){ if(!confirm('Supprimer ?')) return; DB.bourse.transactions.splice(idx,1); save(); renderBourse(); }
+
+// ── Import Trade Republic CSV ──────────────────────────────────────────────
+var TR_ETF_NOMS = {
+  'IE00BGV5VN51': 'AI & Big Data',
+  'IE00BD4TXV59': 'MSCI World',
+  'FR0013416716': 'Or physique',
+  'LU0908500753': 'Stoxx Europe 600',
+  'LU2089238898': 'Euro Gov',
+  'LU1407888137': 'US Treasury 7-10Y',
+  'LU1650487413': 'Euro Gov Bond 1-3Y',
+  'IE00BGDQ0L74': 'European Property',
+  // PEA
+  'FR0013412020': 'MSCI Emerging Markets',
+  'FR0011550193': 'Stoxx Europe 600',
+  'FR0011871128': 'S&P 500',
+  'FR001400U5Q4': 'MSCI World',
+  'IE000DQLYVB9': 'S&P 500 Swap'
+};
+
+function importerCSVTradeRepublic(input) {
+  var file = input.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var text = e.target.result;
+    var lignes = text.split('\n').map(function(l){ return l.trim(); }).filter(Boolean);
+    if (!lignes.length) { toast('CSV vide', 'var(--red)'); return; }
+
+    // Parser CSV simple (gère les guillemets)
+    function parseCSVLine(line) {
+      var result = [], cur = '', inQ = false;
+      for (var i = 0; i < line.length; i++) {
+        var c = line[i];
+        if (c === '"') { inQ = !inQ; }
+        else if (c === ',' && !inQ) { result.push(cur); cur = ''; }
+        else { cur += c; }
+      }
+      result.push(cur);
+      return result;
+    }
+
+    var headers = parseCSVLine(lignes[0]);
+    function col(row, name) {
+      var idx = headers.indexOf(name);
+      return idx >= 0 ? (row[idx] || '').replace(/^"|"$/g,'').trim() : '';
+    }
+
+    // IDs déjà importés
+    if (!DB.trImportIds) DB.trImportIds = [];
+    var dejaImportes = {};
+    DB.trImportIds.forEach(function(id){ dejaImportes[id] = true; });
+
+    var nbBourse = 0, nbPE = 0, nbSkip = 0, nbDuplicate = 0;
+
+    for (var i = 1; i < lignes.length; i++) {
+      var row = parseCSVLine(lignes[i]);
+      if (row.length < 5) continue;
+
+      var txId     = col(row, 'transaction_id');
+      var date     = col(row, 'date');
+      var account  = col(row, 'account_type');   // DEFAULT / PEA
+      var category = col(row, 'category');       // TRADING / CASH
+      var type     = col(row, 'type');           // BUY / SELL / ...
+      var assetCls = col(row, 'asset_class');    // FUND / PRIVATE_FUND
+      var symbol   = col(row, 'symbol');
+      var shares   = parseFloat(col(row, 'shares')) || 0;
+      var price    = parseFloat(col(row, 'price'))  || 0;
+      var amount   = parseFloat(col(row, 'amount')) || 0;
+      var fee      = parseFloat(col(row, 'fee'))    || 0;
+
+      // Dédoublonnage
+      if (txId && dejaImportes[txId]) { nbDuplicate++; continue; }
+
+      // ── PE : lignes BUY PRIVATE_FUND uniquement (pas les pré-paiements CASH)
+      if (category === 'TRADING' && assetCls === 'PRIVATE_FUND' && type === 'BUY') {
+        // parts = shares, prixAchat = price (NAV par part)
+        var montantInvesti = Math.abs(amount) || (shares * price);
+        if (!montantInvesti && shares && price) montantInvesti = shares * price;
+        // Chercher si une entrée PE existe déjà pour ce symbole et cette date
+        var existePE = DB.pe.some(function(p){
+          return p.trTxId === txId;
+        });
+        if (!existePE) {
+          DB.pe.push({
+            nom: 'Trade Republic PE',
+            date: date,
+            parts: +shares.toFixed(6),
+            prixAchat: +price.toFixed(4),
+            prixActuel: +price.toFixed(4),
+            rendement: 0,
+            revenus: 0,
+            trTxId: txId,
+            trSymbol: symbol
+          });
+          nbPE++;
+        }
+        if (txId) { DB.trImportIds.push(txId); dejaImportes[txId] = true; }
+        continue;
+      }
+
+      // ── Bourse : lignes TRADING BUY/SELL sur FUND
+      if (category === 'TRADING' && (type === 'BUY' || type === 'SELL') && assetCls === 'FUND') {
+        var env = (account === 'PEA') ? 'PEA' : 'CTO';
+        var nom = TR_ETF_NOMS[symbol] || col(row, 'name') || symbol;
+        var qte = Math.abs(shares);
+        var frais = Math.abs(fee) || 0;
+        var typeOp = (type === 'BUY') ? 'achat' : 'vente';
+
+        // Vérifier doublon par date+symbol+qte (au cas où transaction_id absent)
+        if (!txId) {
+          var existeDeja = DB.bourse.transactions.some(function(t){
+            return t.date === date && t.etf === nom && Math.abs(t.qte - qte) < 0.000001 && t.env === env;
+          });
+          if (existeDeja) { nbDuplicate++; continue; }
+        }
+
+        // Créer position si inexistante
+        var pos = DB.bourse.positions.find(function(p){ return p.nom === nom && p.env === env; });
+        if (!pos) {
+          DB.bourse.positions.push({ nom:nom, env:env, qte:0, pru:0, prixLive:price, ticker:symbol||null });
+        }
+
+        DB.bourse.transactions.push({
+          type: typeOp,
+          env: env,
+          etf: nom,
+          date: date,
+          qte: qte,
+          prix: price,
+          frais: frais,
+          trTxId: txId || null
+        });
+        nbBourse++;
+        if (txId) { DB.trImportIds.push(txId); dejaImportes[txId] = true; }
+        continue;
+      }
+
+      // Tout le reste (CASH, INTEREST, TRANSFER…) : ignoré
+      nbSkip++;
+    }
+
+    save();
+    sauvegarderFirebase();
+    renderBourse();
+    renderPE();
+    input.value = '';
+
+    var msg = 'Import TR : ' + nbBourse + ' transaction(s) bourse, ' + nbPE + ' entrée(s) PE.';
+    if (nbDuplicate) msg += ' ' + nbDuplicate + ' doublon(s) ignoré(s).';
+    toast(msg, 'var(--green)');
+  };
+  reader.readAsText(file, 'utf-8');
+}
 
 function ouvrirModalAV() {
  var today = new Date().toISOString().split('T')[0];
