@@ -4554,6 +4554,15 @@ function importerCSVTradeRepublic(input) {
       nbSkip++;
     }
 
+    // S'assurer que tous les tickers du mapping TR sont dans DB.tickers
+    if (!DB.tickers) DB.tickers = {};
+    Object.keys(TR_ETF_TICKERS).forEach(function(isin) {
+      var nom = TR_ETF_NOMS[isin];
+      if (nom && TR_ETF_TICKERS[isin] && !DB.tickers[nom]) {
+        DB.tickers[nom] = TR_ETF_TICKERS[isin];
+      }
+    });
+
     save();
     sauvegarderFirebase();
     renderBourse();
