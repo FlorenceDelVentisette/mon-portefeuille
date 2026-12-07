@@ -760,7 +760,8 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
 <!-- Modal PE -->
 <div class="modal-bg" id="modal-pe">
  <div class="modal">
- <h3>Nouvel achat Private Equity</h3>
+ <h3 id="mpe-titre">Nouvel achat Private Equity</h3>
+ <input type="hidden" id="mpe-idx" value="">
  <div class="frow"><label>Nom</label><input type="text" id="mpe-nom" value="EQT"></div>
  <div class="fgrid">
  <div class="frow"><label>Date achat</label><input type="date" id="mpe-date"></div>
@@ -2407,7 +2408,7 @@ function renderPE() {
  '<td class="r '+cc(g)+'">'+fmtP(inv>0?g/inv:0)+'</td>'+
  '<td class="r"><input type="number" class="inp-sm" value="'+(a.rendement||'')+'" step="0.1" placeholder="%" onchange="DB.pe['+i+'].rendement=+this.value;DB.pe['+i+'].prixActuel=+(DB.pe['+i+'].prixAchat*(1+DB.pe['+i+'].rendement/100)).toFixed(4);renderPE();save();sauvegarderFirebase()" style="color:var(--green)"></td>'+
  '<td class="r"><input type="number" class="inp-sm" value="'+(a.revenus||'')+'" step="0.01" placeholder="€" onchange="DB.pe['+i+'].revenus=+this.value;save();sauvegarderFirebase()" style="color:var(--blue)"></td>'+
- '<td><button class="btn btn-red btn-sm" onclick="supprimerPE('+i+')">✕</button></td></tr>';
+ '<td style="display:flex;gap:4px"><button class="btn btn-ghost btn-sm" onclick="editerPE('+i+')" title="Modifier">✏️</button><button class="btn btn-red btn-sm" onclick="supprimerPE('+i+')">✕</button></td></tr>';
  });
  var g2=totVal-totInv;
  h+='<tr class="tr-total"><td colspan="5">TOTAL</td><td class="r">'+fmt(totInv)+'</td><td class="r c-orange">'+fmt(totVal)+'</td>'+
