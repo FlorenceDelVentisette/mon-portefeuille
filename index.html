@@ -835,7 +835,7 @@ function validerImport() {
  if (parsed.av) { DB.av = parsed.av; if (!DB.av.transactions) DB.av.transactions = []; }
  if (parsed.crowd) DB.crowd = parsed.crowd;
  if (parsed.pe) DB.pe = parsed.pe;
- if (parsed.budget) { DB.budget = parsed.budget; if (!DB.budget.pointage) DB.budget.pointage = {}; }
+ if (parsed.budget) { DB.budget = parsed.budget; if (!DB.budget.pointage) DB.budget.pointage = {}; migrerBudgetVariables(); }
  if (parsed.caisse !== undefined) DB.caisse = parsed.caisse;
  if (parsed.livretA !== undefined) DB.livretA = parsed.livretA;
  if (parsed.nomAV1 !== undefined) DB.nomAV1 = parsed.nomAV1;
@@ -927,7 +927,7 @@ function chargerFirebase() {
  if (parsed.av) { DB.av = parsed.av; if (!DB.av.transactions) DB.av.transactions = []; }
  if (parsed.crowd) DB.crowd = parsed.crowd;
  if (parsed.pe) DB.pe = parsed.pe;
- if (parsed.budget) { DB.budget = parsed.budget; if (!DB.budget.pointage) DB.budget.pointage = {};
+ if (parsed.budget) { DB.budget = parsed.budget; if (!DB.budget.pointage) DB.budget.pointage = {}; migrerBudgetVariables();
  Object.keys(pointageLocal).forEach(function(sec) {
  if (!DB.budget.pointage[sec]) DB.budget.pointage[sec] = {};
  Object.keys(pointageLocal[sec]).forEach(function(li) {
@@ -1064,11 +1064,13 @@ var DB = {
  { label:'Frais de banque 2', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Electricité & gaz', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Eau', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
+ { label:'Assurance Kia', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
+ { label:'Assurance Twingo', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
+ ],
+ variables: [
  { label:'Carburant', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Péage', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Entretien voiture', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
- { label:'Assurance Kia', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
- { label:'Assurance Twingo', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Alimentation', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Animaux', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Cantine', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
@@ -1180,6 +1182,7 @@ function chargerDB() {
  DB.bourse.positions = [];
  }
  } catch(e) {}
+ migrerBudgetVariables();
  var oldKeys = ['av_data', 'bourse_transactions', 'crowdfunding_projets', 'pe_achats', 'budget_2026'];
  oldKeys.forEach(function(k) { localStorage.removeItem(k); });
 }
@@ -2015,7 +2018,7 @@ function renderMapSection(data, containerId, color, totalOverride) {
  laVal = DB.livretA||0;
  var totalAll = bVal + avVal + crowdVal2 + peVal2 + laVal;
  var _ce = calcCibles();
- var _cibleLACalc = moyenneMensuelleBudget(['charges','emprunts','abonnements','loisirs']) * 3;
+ var _cibleLACalc = moyenneMensuelleBudget(['charges','variables','emprunts','abonnements','loisirs']) * 3;
  var _cibleLA = DB.cibleLivretA != null ? DB.cibleLivretA : _cibleLACalc;
  var enveloppes = [
  { nom:'Bourse (PEA/CTO)', val:bVal, color:'var(--blue)', cible:_ce.pctActions },
@@ -2462,7 +2465,7 @@ function renderInvest() {
  var pctOr = _c.pctOr;
  var pctEpargneSec = _c.pctEpargneSec;
 
- var moyenneDepenses = moyenneMensuelleBudget(['charges','emprunts','abonnements','loisirs']);
+ var moyenneDepenses = moyenneMensuelleBudget(['charges','variables','emprunts','abonnements','loisirs']);
 
  // Épargne sécurité : Livret A (50%, saisie manuelle) + Fonds euros AV (50%, depuis onglet AV)
  var soldeLivretA = DB.livretA || 0;
@@ -4194,6 +4197,7 @@ function toggleTransAction(id, val) {
 var BUDGET_SECTIONS = [
  { key:'revenus', label:'📈 Revenus', color:'var(--green)' },
  { key:'charges', label:'🏠 Charges fixes', color:'var(--red)' },
+ { key:'variables', label:'🛒 Charges variables', color:'#d4a373' },
  { key:'emprunts', label:'🏦 Emprunts', color:'var(--orange)' },
  { key:'abonnements', label:'📱 Abonnements', color:'var(--purple)' },
  { key:'loisirs', label:'🎮 Loisirs', color:'var(--blue)' },
@@ -4201,6 +4205,7 @@ var BUDGET_SECTIONS = [
 ];
 
 function renderBudget() {
+ migrerBudgetVariables();
  var tabsHTML='';
  MOIS.forEach(function(m,i){
  tabsHTML+='<button class="mois-tab'+(i===moisBudget?' active':'')+'" onclick="moisBudget='+i+';renderBudget()">'+m.substring(0,3)+'.</button>';
@@ -4209,9 +4214,9 @@ function renderBudget() {
 
  var m=moisBudget;
  var totRev=DB.budget.revenus.reduce(function(s,l){return s+(l.vals[m]||0);},0);
- var depCats=['charges','emprunts','abonnements','loisirs','investissements'];
+ var depCats=['charges','variables','emprunts','abonnements','loisirs','investissements'];
  var totDep=depCats.reduce(function(s,k){
- return s+DB.budget[k].reduce(function(ss,l){return ss+(l.vals[m]||0);},0);
+ return s+(DB.budget[k]||[]).reduce(function(ss,l){return ss+(l.vals[m]||0);},0);
  },0);
  var solde=totRev-totDep;
 
@@ -4257,7 +4262,7 @@ function renderBudget() {
  });
 
  var depTots=MOIS.map(function(_,i){
- return depCats.reduce(function(s,k){return s+DB.budget[k].reduce(function(ss,l){return ss+(l.vals[i]||0);},0);},0);
+ return depCats.reduce(function(s,k){return s+(DB.budget[k]||[]).reduce(function(ss,l){return ss+(l.vals[i]||0);},0);},0);
  });
  h+='<tr class="tr-total"><td style="color:var(--orange)">TOTAL DÉPENSES</td>';
  depTots.forEach(function(t,i){ h+='<td class="r c-orange bold">'+fmt(t)+'</td>'; });
@@ -4287,7 +4292,10 @@ function supprimerLigneBudget(sec, idx) {
  if (!confirm('Supprimer "' + label + '" ? Toutes les valeurs seront perdues.')) return;
  DB.budget[sec].splice(idx, 1);
  if (DB.budget.pointage && DB.budget.pointage[sec]) {
- DB.budget.pointage[sec].splice(idx, 1);
+ // décale les coches des lignes suivantes (le pointage est un objet indexé par n° de ligne)
+ var P = DB.budget.pointage[sec], NP = {};
+ Object.keys(P).forEach(function(k){ var n = +k; if (n < idx) NP[n] = P[k]; else if (n > idx) NP[n-1] = P[k]; });
+ DB.budget.pointage[sec] = NP;
  }
  save(); renderBudget();
  toast('Libellé supprimé.');
@@ -4296,6 +4304,7 @@ function copierMois() {
  if(moisBudget>=11){ toast('Dernier mois !','var(--orange)'); return; }
  var suivant=moisBudget+1;
  Object.keys(DB.budget).forEach(function(k){
+ if (!Array.isArray(DB.budget[k])) return; // ignore « pointage » (objet)
  DB.budget[k].forEach(function(l){ if(!l.vals[suivant]) l.vals[suivant]=l.vals[moisBudget]; });
  });
  moisBudget=suivant;
@@ -4307,16 +4316,16 @@ function copierMois() {
 // IMPORT BUDGET — CSV BoursoBank (montants AJOUTÉS, doublons ignorés)
 // ═══════════════════════════════════════════════
 var BOURSO_REGLES_DEFAUT = [
- [/ESCOTA/i,'charges|Péage'],
+ [/ESCOTA/i,'variables|Péage'],
  [/REGIE DES EAUX/i,'charges|Eau'],
  [/ALPIQ/i,'charges|Electricité & gaz'],
- [/INTERMARCHE|LIMSAL|LECLERC|VIVAL|ATELIER GOURMA|PETRIN/i,'charges|Alimentation'],
- [/ZOOPLUS/i,'charges|Animaux'],
- [/PHARMACIE/i,'charges|Santé'],
+ [/INTERMARCHE|LIMSAL|LECLERC|VIVAL|ATELIER GOURMA|PETRIN/i,'variables|Alimentation'],
+ [/ZOOPLUS/i,'variables|Animaux'],
+ [/PHARMACIE/i,'variables|Santé'],
  [/ALPAF/i,'emprunts|ALPAF'],
  [/SECTOR ALARM/i,'emprunts|Alarme'],
  [/GROUPAMA/i,'emprunts|Groupama'],
- [/^VIR.*(ALAN INSURANCE|CPAM|CAISSE PRIMAIRE|ASSURANCE MALADIE|AMELI|SECURITE SOCIALE)/i,'charges|Santé'], // remboursements → déduits de Santé
+ [/^VIR.*(ALAN INSURANCE|CPAM|CAISSE PRIMAIRE|ASSURANCE MALADIE|AMELI|SECURITE SOCIALE)/i,'variables|Santé'], // remboursements → déduits de Santé
  [/^PRLV.*ALAN INSURANCE/i,'emprunts|Mutuelle'],
  [/SPOTIFY/i,'abonnements|Spotify'],
  [/TF1/i,'abonnements|TF1'],
@@ -4413,7 +4422,7 @@ function boursoPreparer(txt) {
  ordre.sort(function(a, b){ return (cles[a].cible === '' ? 0 : 1) - (cles[b].cible === '' ? 0 : 1); });
 
  var opts = '<option value="">— à classer plus tard —</option><option value="@ignorer">🚫 Ignorer (virement interne…)</option>';
- [['revenus','📈 Revenus'],['charges','🏠 Charges fixes'],['emprunts','🏦 Emprunts'],['abonnements','📱 Abonnements'],['loisirs','🎮 Loisirs'],['investissements','📊 Investissements']].forEach(function(s) {
+ [['revenus','📈 Revenus'],['charges','🏠 Charges fixes'],['variables','🛒 Charges variables'],['emprunts','🏦 Emprunts'],['abonnements','📱 Abonnements'],['loisirs','🎮 Loisirs'],['investissements','📊 Investissements']].forEach(function(s) {
   opts += '<optgroup label="' + s[1] + '">';
   DB.budget[s[0]].forEach(function(l){ opts += '<option value="' + boursoEsc(s[0] + '|' + l.label) + '">' + boursoEsc(l.label) + '</option>'; });
   opts += '</optgroup>';
@@ -4464,7 +4473,7 @@ function boursoValider() {
   if (cible === '@ignorer') { DB.boursoImportIds.push(o.id); nbIgnore++; return; }
   var p = cible.split('|'), sec = p[0], label = p.slice(1).join('|');
   var li = -1;
-  DB.budget[sec].forEach(function(l, i){ if (l.label === label) li = i; });
+  (DB.budget[sec] || []).forEach(function(l, i){ if (l.label === label) li = i; });
   if (li < 0) { nbAttente++; return; }
   // Salaire payé en avance : compté au mois suivant. Décembre → janvier de l'année suivante :
   // reporté (non importé) tant qu'on n'est pas dans la nouvelle année, pour ne pas fausser le janvier de l'année en cours.
@@ -4500,10 +4509,12 @@ function boursoValider() {
   var dejaPointee = !!(pt[c.sec] && pt[c.sec][c.li] && pt[c.sec][c.li][c.mois]);
   var prevue = !dejaPointee && !dejaReel && existant > 0 && c.delta > 0;
   if (prevue && Math.abs(existant - c.delta) < 0.005) {
-   if (!pt[c.sec]) pt[c.sec] = {};
-   if (!pt[c.sec][c.li]) pt[c.sec][c.li] = {};
-   pt[c.sec][c.li][c.mois] = true;
-   nbCochees++;
+   if (BOURSO_SECTIONS_COCHABLES.indexOf(c.sec) >= 0) {
+    if (!pt[c.sec]) pt[c.sec] = {};
+    if (!pt[c.sec][c.li]) pt[c.sec][c.li] = {};
+    pt[c.sec][c.li][c.mois] = true;
+    nbCochees++;
+   } // sections variables / loisirs / investissements : montant identique, rien à changer, jamais coché
   } else if (prevue) {
    ligne.vals[c.mois] = +c.delta.toFixed(2);
    recap.push({ label: c.label, mois: c.mois, prevu: existant, reel: c.delta });
@@ -4535,6 +4546,34 @@ function boursoValider() {
  h += '</tbody></table><div class="modal-btns" style="margin-top:12px"><button class="btn btn-green" onclick="fermerModal(\'modal-bourso\')">Fermer</button></div>';
  document.getElementById('modal-bourso-c').innerHTML = h;
 }
+
+// Migration : les charges non fixes (alimentation, carburant, santé…) passent dans « Charges variables ».
+// Idempotente. Déplace aussi les coches (indexées par n° de ligne) et les mémoires de l'import BoursoBank.
+function migrerBudgetVariables() {
+ var B = DB && DB.budget;
+ if (!B || B.variables) return false;
+ var VARIABLES = ['Carburant','Péage','Entretien voiture','Alimentation','Animaux','Cantine','Santé'];
+ if (!B.pointage) B.pointage = {};
+ var pt = B.pointage, ptCh = pt.charges || {}, nCh = [], nVar = [], ptNCh = {}, ptNVar = {};
+ (B.charges || []).forEach(function(l, i) {
+  var p = ptCh[i] || ptCh[String(i)];
+  if (VARIABLES.indexOf(l.label) >= 0) { if (p) ptNVar[nVar.length] = p; nVar.push(l); }
+  else { if (p) ptNCh[nCh.length] = p; nCh.push(l); }
+ });
+ B.charges = nCh; B.variables = nVar; pt.charges = ptNCh; pt.variables = ptNVar;
+ var moved = {}; VARIABLES.forEach(function(x){ moved[x] = true; });
+ if (DB.boursoRegles) Object.keys(DB.boursoRegles).forEach(function(k) {
+  var v = DB.boursoRegles[k];
+  if (typeof v === 'string' && v.indexOf('charges|') === 0 && moved[v.substr(8)]) DB.boursoRegles[k] = 'variables|' + v.substr(8);
+ });
+ if (DB.boursoCasesReel) Object.keys(DB.boursoCasesReel).forEach(function(k) {
+  var q = k.split('|');
+  if (q[0] === 'charges' && moved[q[1]]) { DB.boursoCasesReel['variables|' + k.substr(8)] = true; delete DB.boursoCasesReel[k]; }
+ });
+ return true;
+}
+// Seules les charges fixes, emprunts et abonnements sont cochés par l'import (dépenses récurrentes au même montant).
+var BOURSO_SECTIONS_COCHABLES = ['charges', 'emprunts', 'abonnements'];
 
 // Moyenne mensuelle d'un groupe de sections du budget (ex. dépenses pour la cible « 3× dépenses »).
 // Moyenne sur les mois TERMINÉS qui contiennent des montants ; à défaut, sur le mois en cours.
@@ -5308,7 +5347,7 @@ function updateBudgetTotals() {
  if (el) el.textContent = fmt(tot);
  });
  var totRev = (DB.budget.revenus||[]).reduce(function(s,l){ return s+(l.vals[m]||0); }, 0);
- var totDep = ['charges','emprunts','abonnements','loisirs','investissements'].reduce(function(s,sec){
+ var totDep = ['charges','variables','emprunts','abonnements','loisirs','investissements'].reduce(function(s,sec){
  return s+(DB.budget[sec]||[]).reduce(function(s2,l){ return s2+(l.vals[m]||0); }, 0);
  }, 0);
  var solde = totRev - totDep;
