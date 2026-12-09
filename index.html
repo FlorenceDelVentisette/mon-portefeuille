@@ -211,8 +211,9 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  PAGE 1 : DASHBOARD
 ═══════════════════════════════════════════════ -->
 <div class="page active" id="page-dashboard">
+ <div id="alerte-fin-annee"></div>
  <div class="btns mb12">
- 
+
  <span id="sync-status" style="font-size:10px;color:var(--dim);align-self:center"></span>
  </div>
  <div class="grid5 mb16" id="dash-kpis"></div>
@@ -547,6 +548,8 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <div class="mois-tabs" id="budget-mois-tabs"></div>
  <div class="btns">
  <button class="btn btn-ghost btn-sm" onclick="copierMois()">📋 Copier vers mois suivant</button>
+ <button class="btn btn-ghost btn-sm" onclick="document.getElementById('bourso-csv-input').click()">📥 Import BoursoBank</button>
+ <input type="file" id="bourso-csv-input" accept=".csv" style="display:none" onchange="importerBudgetBourso(this)">
  <button class="btn btn-green btn-sm" onclick="sauvegarder('budget')">💾 Sauvegarder</button>
  </div>
  <div class="tbl-wrap">
@@ -2395,7 +2398,8 @@ function renderPE() {
  '<div class="kpi"><div class="kl">Revenus percus</div><div class="kv c-blue">'+fmt2(DB.pe.reduce(function(s,p){ return s+(p.revenus||0); },0))+'</div></div>';
 
  var h='<table><thead><tr><th>Nom</th><th>Date</th><th class="r">Parts</th><th class="r">Prix achat</th><th class="r">Prix actuel</th><th class="r">Investi</th><th class="r">Valeur</th><th class="r">Gain</th><th class="r">Rdt</th><th class="r">Rdt%</th><th class="r">Revenus</th><th></th></tr></thead><tbody>';
- DB.pe.forEach(function(a,i){
+ var peTriees = DB.pe.map(function(a,i){return {a:a,i:i};}).sort(function(x,y){return (x.a.date||'').localeCompare(y.a.date||'');});
+ peTriees.forEach(function(obj){var a=obj.a,i=obj.i;
  var inv=a.parts*a.prixAchat, val=a.parts*a.prixActuel, g=val-inv;
  h+='<tr><td class="bold">'+a.nom+'</td><td class="c-muted">'+a.date+'</td>'+
  '<td class="r">'+fmtN(a.parts,4)+'</td>'+
@@ -4309,6 +4313,216 @@ function copierMois() {
  toast('Copié vers '+MOIS[suivant]);
 }
 
+// ═══════════════════════════════════════════════
+// IMPORT BUDGET — CSV BoursoBank (montants AJOUTÉS, doublons ignorés)
+// ═══════════════════════════════════════════════
+var BOURSO_REGLES_DEFAUT = [
+ [/ESCOTA/i,'charges|Péage'],
+ [/REGIE DES EAUX/i,'charges|Eau'],
+ [/ALPIQ/i,'charges|Electricité & gaz'],
+ [/INTERMARCHE|LIMSAL|LECLERC|VIVAL|ATELIER GOURMA|PETRIN/i,'charges|Alimentation'],
+ [/ZOOPLUS/i,'charges|Animaux'],
+ [/PHARMACIE/i,'charges|Santé'],
+ [/ALPAF/i,'emprunts|ALPAF'],
+ [/SECTOR ALARM/i,'emprunts|Alarme'],
+ [/GROUPAMA/i,'emprunts|Groupama'],
+ [/^VIR.*(ALAN INSURANCE|CPAM|CAISSE PRIMAIRE|ASSURANCE MALADIE|AMELI|SECURITE SOCIALE)/i,'charges|Santé'], // remboursements → déduits de Santé
+ [/^PRLV.*ALAN INSURANCE/i,'emprunts|Mutuelle'],
+ [/SPOTIFY/i,'abonnements|Spotify'],
+ [/TF1/i,'abonnements|TF1'],
+ [/AMAZON PRIME/i,'abonnements|Amazon Prime'],
+ [/APPLE\.COM\/BILL/i,'abonnements|Apple'],
+ [/DIRECTION GENERALE DES FINANCE/i,'abonnements|Impôts & taxes'],
+ [/CHAUSSEA|NIKE|VINTED|LUCIDO|YI ZHONG DA|GAULTIE/i,'loisirs|Habillement'],
+ [/FRESH|EAT SUSHI|SUMUP|WINE BORDIGHERA|CINEMA CGR|TICKETMASTER|DRAGUIMOND|ATTRACTIONS|FDJ/i,'loisirs|Sorties & loisirs']
+];
+var BOURSO_TMP = null;
+
+function boursoParseCSV(txt) {
+ var rows = [], row = [], cur = '', q = false;
+ for (var i = 0; i < txt.length; i++) {
+  var c = txt[i];
+  if (q) { if (c === '"') { if (txt[i+1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+  else if (c === '"') q = true;
+  else if (c === ';') { row.push(cur); cur = ''; }
+  else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+  else if (c !== '\r') cur += c;
+ }
+ if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+ return rows;
+}
+function boursoMontant(s) {
+ return parseFloat(String(s).replace(/[\s  ]/g, '').replace(',', '.'));
+}
+function boursoCle(lib, montant) {
+ var s = lib.replace(/^(CARTE|AVOIR) \d{2}\/\d{2}\/\d{2} /i, '').replace(/\s*CB\*\d+\s*$/i, '').replace(/\s+/g, ' ').trim().toUpperCase();
+ // Prélèvements / virements : le montant distingue les contrats (ex. 2 assurances auto)
+ if (/^(PRLV|VIR)/i.test(lib)) s += '|' + Math.abs(montant).toFixed(2);
+ return s;
+}
+function boursoLigneExiste(cible) {
+ var p = String(cible).split('|');
+ return !!(DB.budget[p[0]] && DB.budget[p[0]].some(function(l){ return l.label === p.slice(1).join('|'); }));
+}
+// Lit le CSV → liste d'opérations (sans toucher au budget)
+function boursoLireOps(txt) {
+ var rows = boursoParseCSV(String(txt).replace(/^﻿/, ''));
+ var h = rows[0] || [];
+ var iDate = h.indexOf('Date Opération'), iLib = h.indexOf('Libellé'), iCat = h.indexOf('Catégorie');
+ var iMont = h.indexOf('Solde'); // 1re colonne « Solde » = montant de l'opération (la 2e = solde du compte)
+ if (iDate < 0 || iLib < 0 || iMont < 0) return null;
+ var vus = {}, ops = [];
+ rows.slice(1).forEach(function(r) {
+  if (!r[iDate] || !/^\d{4}-\d{2}-\d{2}$/.test(r[iDate])) return;
+  var montant = boursoMontant(r[iMont]);
+  if (isNaN(montant)) return;
+  var base = r[iDate] + '|' + r[iLib] + '|' + montant.toFixed(2);
+  vus[base] = (vus[base] || 0) + 1;
+  ops.push({
+   id: base + '|' + vus[base], date: r[iDate], mois: parseInt(r[iDate].substr(5,2), 10) - 1,
+   lib: r[iLib], cat: r[iCat] || '', montant: montant, cle: boursoCle(r[iLib], montant)
+  });
+ });
+ return ops;
+}
+function boursoCibleDefaut(op) {
+ var regles = DB.boursoRegles || {};
+ if (regles[op.cle] !== undefined) return regles[op.cle];
+ if (/Mouvements internes/i.test(op.cat)) return '@ignorer';
+ for (var i = 0; i < BOURSO_REGLES_DEFAUT.length; i++) {
+  if (BOURSO_REGLES_DEFAUT[i][0].test(op.cle) && boursoLigneExiste(BOURSO_REGLES_DEFAUT[i][1])) return BOURSO_REGLES_DEFAUT[i][1];
+ }
+ return '';
+}
+function importerBudgetBourso(input) {
+ var f = input.files[0]; if (!f) return;
+ var reader = new FileReader();
+ reader.onload = function(e) { boursoPreparer(e.target.result); input.value = ''; };
+ reader.readAsText(f, 'utf-8');
+}
+function boursoEsc(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function boursoPreparer(txt) {
+ var ops = boursoLireOps(txt);
+ if (!ops) { toast('Fichier non reconnu (CSV BoursoBank attendu)', 'var(--red)'); return; }
+ if (!DB.boursoImportIds) DB.boursoImportIds = [];
+ var deja = {}; DB.boursoImportIds.forEach(function(id){ deja[id] = true; });
+ var nouvelles = ops.filter(function(o){ return !deja[o.id]; });
+ var nbDoublons = ops.length - nouvelles.length;
+ if (!nouvelles.length) { toast('Rien à importer : ' + nbDoublons + ' opération(s) déjà importée(s)', 'var(--orange)'); return; }
+ var cles = {}, ordre = [];
+ nouvelles.forEach(function(o) {
+  if (!cles[o.cle]) { cles[o.cle] = { lib: o.lib.replace(/^(CARTE|AVOIR) \d{2}\/\d{2}\/\d{2} /i,'').replace(/\s*CB\*\d+\s*$/i,''), nb: 0, total: 0, cible: boursoCibleDefaut(o), cat: o.cat }; ordre.push(o.cle); }
+  cles[o.cle].nb++; cles[o.cle].total += o.montant;
+ });
+ BOURSO_TMP = { nouvelles: nouvelles, cles: cles, ordre: ordre, nbDoublons: nbDoublons };
+ // Non classés d'abord
+ ordre.sort(function(a, b){ return (cles[a].cible === '' ? 0 : 1) - (cles[b].cible === '' ? 0 : 1); });
+
+ var opts = '<option value="">— à classer plus tard —</option><option value="@ignorer">🚫 Ignorer (virement interne…)</option>';
+ [['revenus','📈 Revenus'],['charges','🏠 Charges fixes'],['emprunts','🏦 Emprunts'],['abonnements','📱 Abonnements'],['loisirs','🎮 Loisirs'],['investissements','📊 Investissements']].forEach(function(s) {
+  opts += '<optgroup label="' + s[1] + '">';
+  DB.budget[s[0]].forEach(function(l){ opts += '<option value="' + boursoEsc(s[0] + '|' + l.label) + '">' + boursoEsc(l.label) + '</option>'; });
+  opts += '</optgroup>';
+ });
+ var nbAClasser = ordre.filter(function(k){ return cles[k].cible === ''; }).length;
+ var h = '<h3>📥 Import BoursoBank</h3>' +
+  '<div class="c-muted" style="font-size:11px;margin-bottom:10px">' + nouvelles.length + ' opération(s) nouvelle(s)' +
+  (nbDoublons ? ' · ' + nbDoublons + ' déjà importée(s), ignorée(s)' : '') +
+  ' · <b>' + nbAClasser + ' libellé(s) à classer</b>. Case prévue au <b>même montant</b> : cochée. Montant différent : le réel remplace le prévu (non coché). Case vide : montant ajouté. Vos choix sont mémorisés.</div>' +
+  '<table style="width:100%;font-size:11px"><thead><tr><th>Libellé</th><th class="r">Nb</th><th class="r">Total</th><th>Ligne du budget</th></tr></thead><tbody>';
+ ordre.forEach(function(k, i) {
+  h += '<tr><td style="max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + boursoEsc(cles[k].lib + ' — ' + cles[k].cat) + '">' + boursoEsc(cles[k].lib) + '</td>' +
+   '<td class="r">' + cles[k].nb + '</td><td class="r ' + cc(cles[k].total) + '">' + fmt2(cles[k].total) + '</td>' +
+   '<td><select class="inp-sm" style="width:200px" id="bourso-sel-' + i + '">' + opts.replace('value="' + boursoEsc(cles[k].cible) + '"', 'value="' + boursoEsc(cles[k].cible) + '" selected') + '</select></td></tr>';
+ });
+ h += '</tbody></table><div class="modal-btns" style="margin-top:12px">' +
+  '<button class="btn btn-ghost" onclick="fermerModal(\'modal-bourso\')">Annuler</button>' +
+  '<button class="btn btn-green" onclick="boursoValider()">✅ Ajouter au budget</button></div>';
+ var m = document.getElementById('modal-bourso');
+ if (!m) {
+  m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'modal-bourso';
+  m.innerHTML = '<div class="modal" id="modal-bourso-c" style="width:760px;max-width:95vw"></div>';
+  document.body.appendChild(m);
+  m.addEventListener('click', function(e){ if (e.target === m) m.classList.remove('show'); });
+ }
+ document.getElementById('modal-bourso-c').innerHTML = h;
+ ouvrirModal('modal-bourso');
+}
+function boursoValider() {
+ var T = BOURSO_TMP; if (!T) return;
+ if (!DB.boursoRegles) DB.boursoRegles = {};
+ T.ordre.forEach(function(k, i) {
+  var v = document.getElementById('bourso-sel-' + i).value;
+  T.cles[k].cible = v;
+  if (v !== '') DB.boursoRegles[k] = v;
+ });
+ var nbOps = 0, nbIgnore = 0, nbAttente = 0, mois = {}, cases = {};
+ // 1) Regroupe les opérations par case (ligne × mois) : une case = un total net
+ T.nouvelles.forEach(function(o) {
+  var cible = T.cles[o.cle].cible;
+  if (cible === '') { nbAttente++; return; }
+  if (cible === '@ignorer') { DB.boursoImportIds.push(o.id); nbIgnore++; return; }
+  var p = cible.split('|'), sec = p[0], label = p.slice(1).join('|');
+  var li = -1;
+  DB.budget[sec].forEach(function(l, i){ if (l.label === label) li = i; });
+  if (li < 0) { nbAttente++; return; }
+  DB.boursoImportIds.push(o.id);
+  var k = sec + '|' + li + '|' + o.mois;
+  if (!cases[k]) cases[k] = { sec: sec, li: li, mois: o.mois, label: label, delta: 0 };
+  // Revenus : un crédit augmente ; dépenses : un débit augmente (un remboursement vient en déduction)
+  cases[k].delta += (sec === 'revenus') ? o.montant : -o.montant;
+  nbOps++;
+ });
+ // 2) Applique, case par case :
+ //    - case prévue (récurrente), pas encore importée, MÊME montant que le réel → cochée, montant inchangé ;
+ //    - case prévue, montant DIFFÉRENT → le réel remplace le prévu, NON cochée (dépense variable) ;
+ //    - case vide, déjà pointée ou déjà alimentée par un import → le montant est ajouté.
+ if (!DB.budget.pointage) DB.budget.pointage = {};
+ if (!DB.boursoCasesReel) DB.boursoCasesReel = {};
+ var recap = [], nbCochees = 0;
+ Object.keys(cases).forEach(function(k) {
+  var c = cases[k], ligne = DB.budget[c.sec][c.li];
+  var existant = +(ligne.vals[c.mois] || 0);
+  var pt = DB.budget.pointage;
+  var cleReel = c.sec + '|' + c.label + '|' + c.mois;
+  var dejaPointee = !!(pt[c.sec] && pt[c.sec][c.li] && pt[c.sec][c.li][c.mois]);
+  var prevue = !dejaPointee && !DB.boursoCasesReel[cleReel] && existant > 0 && c.delta > 0;
+  if (prevue && Math.abs(existant - c.delta) < 0.005) {
+   if (!pt[c.sec]) pt[c.sec] = {};
+   if (!pt[c.sec][c.li]) pt[c.sec][c.li] = {};
+   pt[c.sec][c.li][c.mois] = true;
+   nbCochees++;
+  } else if (prevue) {
+   ligne.vals[c.mois] = +c.delta.toFixed(2);
+   recap.push({ label: c.label, mois: c.mois, prevu: existant, reel: c.delta });
+  } else {
+   ligne.vals[c.mois] = +(existant + c.delta).toFixed(2);
+  }
+  DB.boursoCasesReel[cleReel] = true;
+  mois[c.mois] = true;
+ });
+ save(); if (typeof sauvegarderFirebase === 'function') sauvegarderFirebase();
+ var ms = Object.keys(mois).map(Number).sort(function(a,b){ return a-b; });
+ if (ms.length) moisBudget = ms[ms.length - 1];
+ renderBudget();
+ var msg = nbOps + ' opération(s) importée(s)';
+ if (nbCochees) msg += ', ' + nbCochees + ' récurrente(s) cochée(s)';
+ if (nbIgnore) msg += ', ' + nbIgnore + ' ignorée(s)';
+ if (nbAttente) msg += ', ' + nbAttente + ' en attente de classement';
+ BOURSO_TMP = null;
+ if (!recap.length) { fermerModal('modal-bourso'); toast(msg, 'var(--green)'); return; }
+ // Récapitulatif : montants différents du prévu (non cochés)
+ var h = '<h3>✅ Import terminé</h3><div class="c-muted" style="font-size:11px;margin-bottom:10px">' + boursoEsc(msg) + '.<br>' +
+  'Ces ' + recap.length + ' case(s) avaient un montant prévu <b>différent du réel</b> : le réel l\'a remplacé et la case n\'est <b>pas cochée</b>.</div>' +
+  '<table style="width:100%;font-size:11px"><thead><tr><th>Ligne</th><th>Mois</th><th class="r">Prévu</th><th class="r">Réel</th><th class="r">Écart</th></tr></thead><tbody>';
+ recap.forEach(function(r) {
+  var e = r.reel - r.prevu;
+  h += '<tr><td>' + boursoEsc(r.label) + '</td><td>' + MOIS[r.mois].substring(0,3) + '.</td><td class="r">' + fmt2(r.prevu) + '</td><td class="r">' + fmt2(r.reel) + '</td><td class="r ' + (e > 0 ? 'c-orange' : 'c-green') + '">' + (e > 0 ? '+' : '') + fmt2(e) + '</td></tr>';
+ });
+ h += '</tbody></table><div class="modal-btns" style="margin-top:12px"><button class="btn btn-green" onclick="fermerModal(\'modal-bourso\')">Fermer</button></div>';
+ document.getElementById('modal-bourso-c').innerHTML = h;
+}
+
 function ouvrirModal(id){ document.getElementById(id).classList.add('show'); }
 function fermerModal(id){ document.getElementById(id).classList.remove('show'); }
 
@@ -5366,6 +5580,67 @@ chargerSim();
   localStorage.setItem(cle, String(anneeActuelle));
   console.log('[Portefeuille] Année ' + anneeAFiger + ' figée automatiquement.');
 })();
+
+// Alerte fin d'année + bouton Figer manuel
+(function alerteFinAnnee() {
+  var d = new Date();
+  var jour = d.getDate(), mois = d.getMonth(); // mois 11 = décembre
+  var el = document.getElementById('alerte-fin-annee');
+  if (!el) return;
+  if (mois !== 11 || jour < 28) return; // uniquement 28-31 décembre
+
+  el.innerHTML = '<div style="background:var(--orange);color:#000;border-radius:8px;padding:12px 16px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+    '<span>⚠️ <strong>Fin d\'année approche</strong> — Pensez à figer les valeurs au 31/12 avant minuit !</span>' +
+    '<button class="btn btn-sm" style="background:#000;color:var(--orange);white-space:nowrap" onclick="figerManuellement()">📌 Figer maintenant</button>' +
+    '</div>';
+})();
+
+function figerManuellement() {
+  var annee = String(new Date().getFullYear());
+  if (!DB.annuel) DB.annuel = { bourse:[], av:[], crowd:[], pe:[] };
+
+  function dejaSauvegarde(env) {
+    return (DB.annuel[env]||[]).some(function(r){ return String(r.annee) === annee; });
+  }
+  function prevEncours(env) {
+    var rows = (DB.annuel[env]||[]).filter(function(r){ return String(r.annee) < annee; });
+    return rows.length ? rows[rows.length-1].encours : 0;
+  }
+
+  var msgs = [];
+
+  // Bourse
+  if (!dejaSauvegarde('bourse')) {
+    var bVal = 0, bInv = 0;
+    var pos = calcPositions();
+    Object.values(pos).forEach(function(p){ if(p.qte>0) bVal += p.sommeLive; });
+    DB.bourse.transactions.forEach(function(t){ var q=Math.abs(t.qte); if(t.type==='achat') bInv+=q*t.prix+(t.frais||0); else bInv-=q*t.prix-(t.frais||0); });
+    if (bVal>0||bInv>0){ DB.annuel.bourse.push({annee:annee,situation:prevEncours('bourse'),apports:bInv,encours:bVal}); DB.annuel.bourse.sort(function(a,b){return a.annee-b.annee;}); msgs.push('Bourse'); }
+  }
+
+  // AV
+  if (!dejaSauvegarde('av')) {
+    var avVal=0, avInv=0;
+    ['avenir2','spirit2'].forEach(function(k){ DB.av[k].forEach(function(l){ var c=calcAV(l); avVal+=c.val; }); });
+    (DB.av.transactions||[]).forEach(function(t){ var m=(+(t.parts||1))*(+(t.prix||0)); if(t.type==='achat') avInv+=m+(+(t.frais||0)); else if(t.type==='vente') avInv-=m; });
+    if (avVal>0||avInv>0){ DB.annuel.av.push({annee:annee,situation:prevEncours('av'),apports:avInv,encours:avVal}); DB.annuel.av.sort(function(a,b){return a.annee-b.annee;}); msgs.push('AV'); }
+  }
+
+  // PE
+  if (!dejaSauvegarde('pe')) {
+    var peVal=0, peInv=0;
+    DB.pe.forEach(function(a){ peVal+=a.parts*a.prixActuel; peInv+=a.parts*a.prixAchat; });
+    if (peVal>0||peInv>0){ DB.annuel.pe.push({annee:annee,situation:prevEncours('pe'),apports:peInv,encours:peVal}); DB.annuel.pe.sort(function(a,b){return a.annee-b.annee;}); msgs.push('PE'); }
+  }
+
+  if (msgs.length) {
+    sauvegarder(); sauvegarderFirebase();
+    toast('✅ Année '+annee+' figée — '+msgs.join(', '));
+    renderDashboard();
+  } else {
+    toast('Année '+annee+' déjà figée pour toutes les enveloppes', 'var(--orange)');
+  }
+}
 
 renderDashboard();
 
