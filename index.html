@@ -2015,11 +2015,7 @@ function renderMapSection(data, containerId, color, totalOverride) {
  laVal = DB.livretA||0;
  var totalAll = bVal + avVal + crowdVal2 + peVal2 + laVal;
  var _ce = calcCibles();
- var _totalDep = 0, _nbMoisDep = 0;
- ['charges','emprunts','abonnements','loisirs'].forEach(function(sec){
- (DB.budget[sec]||[]).forEach(function(l){ l.vals.forEach(function(v){ if(v>0){_totalDep+=v;_nbMoisDep++;} }); });
- });
- var _cibleLACalc = (_nbMoisDep > 0 ? _totalDep/12 : 0) * 3;
+ var _cibleLACalc = moyenneMensuelleBudget(['charges','emprunts','abonnements','loisirs']) * 3;
  var _cibleLA = DB.cibleLivretA != null ? DB.cibleLivretA : _cibleLACalc;
  var enveloppes = [
  { nom:'Bourse (PEA/CTO)', val:bVal, color:'var(--blue)', cible:_ce.pctActions },
@@ -2466,13 +2462,7 @@ function renderInvest() {
  var pctOr = _c.pctOr;
  var pctEpargneSec = _c.pctEpargneSec;
 
- var totalDepenses = 0, nbMoisDepenses = 0;
- ['charges','emprunts','abonnements','loisirs'].forEach(function(sec){
- (DB.budget[sec]||[]).forEach(function(ligne){
- ligne.vals.forEach(function(v){ if (v > 0) { totalDepenses += v; nbMoisDepenses++; } });
- });
- });
- var moyenneDepenses = nbMoisDepenses > 0 ? totalDepenses / 12 : 0;
+ var moyenneDepenses = moyenneMensuelleBudget(['charges','emprunts','abonnements','loisirs']);
 
  // Épargne sécurité : Livret A (50%, saisie manuelle) + Fonds euros AV (50%, depuis onglet AV)
  var soldeLivretA = DB.livretA || 0;
@@ -3380,7 +3370,7 @@ function syncSimulateurDepuisPortefeuille() {
  }
  var epargne = moisAvecVersement > 0 ? Math.round(totalInvesti / moisAvecVersement) : 0;
  if (epargne === 0) {
- var CA = DB.budget.revenus.reduce(function(s,l){ return s+l.vals.reduce(function(a,b){ return a+(b||0); },0); }, 0) / 12;
+ var CA = moyenneMensuelleBudget(['revenus']);
  epargne = Math.round(CA * 0.06);
  }
 
@@ -4400,6 +4390,10 @@ function importerBudgetBourso(input) {
  reader.onload = function(e) { boursoPreparer(e.target.result); input.value = ''; };
  reader.readAsText(f, 'utf-8');
 }
+function boursoMajDec(i) {
+ var v = document.getElementById('bourso-sel-' + i).value, c = document.getElementById('bourso-dec-' + i);
+ if (c) { c.style.visibility = /^revenus\|/.test(v) ? 'visible' : 'hidden'; if (!/^revenus\|/.test(v)) c.checked = false; }
+}
 function boursoEsc(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
 function boursoPreparer(txt) {
  var ops = boursoLireOps(txt);
@@ -4428,12 +4422,14 @@ function boursoPreparer(txt) {
  var h = '<h3>📥 Import BoursoBank</h3>' +
   '<div class="c-muted" style="font-size:11px;margin-bottom:10px">' + nouvelles.length + ' opération(s) nouvelle(s)' +
   (nbDoublons ? ' · ' + nbDoublons + ' déjà importée(s), ignorée(s)' : '') +
-  ' · <b>' + nbAClasser + ' libellé(s) à classer</b>. Case prévue au <b>même montant</b> : cochée. Montant différent : le réel remplace le prévu (non coché). Case vide : montant ajouté. Vos choix sont mémorisés.</div>' +
-  '<table style="width:100%;font-size:11px"><thead><tr><th>Libellé</th><th class="r">Nb</th><th class="r">Total</th><th>Ligne du budget</th></tr></thead><tbody>';
+  ' · <b>' + nbAClasser + ' libellé(s) à classer</b>. Pour un salaire payé en avance, cochez <b>M+1</b> (compté au mois suivant). Case prévue au <b>même montant</b> : cochée. Montant différent : le réel remplace le prévu (non coché). Case vide : montant ajouté. Vos choix sont mémorisés.</div>' +
+  '<table style="width:100%;font-size:11px"><thead><tr><th>Libellé</th><th class="r">Nb</th><th class="r">Total</th><th>Ligne du budget</th><th title="Salaire payé en avance : compter au mois suivant">M+1</th></tr></thead><tbody>';
  ordre.forEach(function(k, i) {
   h += '<tr><td style="max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + boursoEsc(cles[k].lib + ' — ' + cles[k].cat) + '">' + boursoEsc(cles[k].lib) + '</td>' +
    '<td class="r">' + cles[k].nb + '</td><td class="r ' + cc(cles[k].total) + '">' + fmt2(cles[k].total) + '</td>' +
-   '<td><select class="inp-sm" style="width:200px" id="bourso-sel-' + i + '">' + opts.replace('value="' + boursoEsc(cles[k].cible) + '"', 'value="' + boursoEsc(cles[k].cible) + '" selected') + '</select></td></tr>';
+   '<td><select class="inp-sm" style="width:200px" id="bourso-sel-' + i + '" onchange="boursoMajDec(' + i + ')">' + opts.replace('value="' + boursoEsc(cles[k].cible) + '"', 'value="' + boursoEsc(cles[k].cible) + '" selected') + '</select></td>' +
+   '<td style="text-align:center"><input type="checkbox" id="bourso-dec-' + i + '" title="Compter au mois suivant (salaire payé en avance)" ' + ((DB.boursoDecalage && DB.boursoDecalage[k]) ? 'checked ' : '') +
+   'style="width:15px;height:15px;cursor:pointer;visibility:' + (/^revenus\|/.test(cles[k].cible) ? 'visible' : 'hidden') + '"></td></tr>';
  });
  h += '</tbody></table><div class="modal-btns" style="margin-top:12px">' +
   '<button class="btn btn-ghost" onclick="fermerModal(\'modal-bourso\')">Annuler</button>' +
@@ -4451,12 +4447,16 @@ function boursoPreparer(txt) {
 function boursoValider() {
  var T = BOURSO_TMP; if (!T) return;
  if (!DB.boursoRegles) DB.boursoRegles = {};
+ if (!DB.boursoDecalage) DB.boursoDecalage = {};
  T.ordre.forEach(function(k, i) {
   var v = document.getElementById('bourso-sel-' + i).value;
   T.cles[k].cible = v;
   if (v !== '') DB.boursoRegles[k] = v;
+  var cd = document.getElementById('bourso-dec-' + i);
+  if (cd && cd.checked && /^revenus\|/.test(v)) DB.boursoDecalage[k] = true; else delete DB.boursoDecalage[k];
  });
- var nbOps = 0, nbIgnore = 0, nbAttente = 0, mois = {}, cases = {};
+ var nbOps = 0, nbIgnore = 0, nbAttente = 0, nbReportes = 0, mois = {}, cases = {};
+ var anneeCourante = new Date().getFullYear();
  // 1) Regroupe les opérations par case (ligne × mois) : une case = un total net
  T.nouvelles.forEach(function(o) {
   var cible = T.cles[o.cle].cible;
@@ -4466,9 +4466,19 @@ function boursoValider() {
   var li = -1;
   DB.budget[sec].forEach(function(l, i){ if (l.label === label) li = i; });
   if (li < 0) { nbAttente++; return; }
+  // Salaire payé en avance : compté au mois suivant. Décembre → janvier de l'année suivante :
+  // reporté (non importé) tant qu'on n'est pas dans la nouvelle année, pour ne pas fausser le janvier de l'année en cours.
+  var moisCible = o.mois, anneeCible = +o.date.substr(0,4);
+  if (DB.boursoDecalage && DB.boursoDecalage[o.cle] && sec === 'revenus') {
+   moisCible++;
+   if (moisCible > 11) {
+    if (anneeCourante <= anneeCible) { nbReportes++; return; }
+    moisCible = 0; anneeCible++;
+   }
+  }
   DB.boursoImportIds.push(o.id);
-  var k = sec + '|' + li + '|' + o.mois;
-  if (!cases[k]) cases[k] = { sec: sec, li: li, mois: o.mois, label: label, delta: 0 };
+  var k = sec + '|' + li + '|' + anneeCible + '|' + moisCible;
+  if (!cases[k]) cases[k] = { sec: sec, li: li, mois: moisCible, annee: anneeCible, label: label, delta: 0 };
   // Revenus : un crédit augmente ; dépenses : un débit augmente (un remboursement vient en déduction)
   cases[k].delta += (sec === 'revenus') ? o.montant : -o.montant;
   nbOps++;
@@ -4484,9 +4494,11 @@ function boursoValider() {
   var c = cases[k], ligne = DB.budget[c.sec][c.li];
   var existant = +(ligne.vals[c.mois] || 0);
   var pt = DB.budget.pointage;
-  var cleReel = c.sec + '|' + c.label + '|' + c.mois;
+  var cleReel = c.sec + '|' + c.label + '|' + c.annee + '|' + c.mois;
+  var ancienneCle = c.sec + '|' + c.label + '|' + c.mois; // clés sans année (versions précédentes)
+  var dejaReel = !!(DB.boursoCasesReel[cleReel] || (c.annee === 2026 && DB.boursoCasesReel[ancienneCle]));
   var dejaPointee = !!(pt[c.sec] && pt[c.sec][c.li] && pt[c.sec][c.li][c.mois]);
-  var prevue = !dejaPointee && !DB.boursoCasesReel[cleReel] && existant > 0 && c.delta > 0;
+  var prevue = !dejaPointee && !dejaReel && existant > 0 && c.delta > 0;
   if (prevue && Math.abs(existant - c.delta) < 0.005) {
    if (!pt[c.sec]) pt[c.sec] = {};
    if (!pt[c.sec][c.li]) pt[c.sec][c.li] = {};
@@ -4509,6 +4521,7 @@ function boursoValider() {
  if (nbCochees) msg += ', ' + nbCochees + ' récurrente(s) cochée(s)';
  if (nbIgnore) msg += ', ' + nbIgnore + ' ignorée(s)';
  if (nbAttente) msg += ', ' + nbAttente + ' en attente de classement';
+ if (nbReportes) msg += ', ' + nbReportes + ' salaire(s) de décembre reporté(s) à janvier : réimportez ce CSV après la remise à zéro';
  BOURSO_TMP = null;
  if (!recap.length) { fermerModal('modal-bourso'); toast(msg, 'var(--green)'); return; }
  // Récapitulatif : montants différents du prévu (non cochés)
@@ -4521,6 +4534,22 @@ function boursoValider() {
  });
  h += '</tbody></table><div class="modal-btns" style="margin-top:12px"><button class="btn btn-green" onclick="fermerModal(\'modal-bourso\')">Fermer</button></div>';
  document.getElementById('modal-bourso-c').innerHTML = h;
+}
+
+// Moyenne mensuelle d'un groupe de sections du budget (ex. dépenses pour la cible « 3× dépenses »).
+// Moyenne sur les mois TERMINÉS qui contiennent des montants ; à défaut, sur le mois en cours.
+// (Avant : toujours divisée par 12, ce qui sous-estimait fortement en début d'année.)
+function moyenneMensuelleBudget(sections) {
+ var tot = [0,0,0,0,0,0,0,0,0,0,0,0];
+ sections.forEach(function(sec) {
+  (DB.budget[sec] || []).forEach(function(l) {
+   for (var m = 0; m < 12; m++) { var v = l.vals[m] || 0; if (v > 0) tot[m] += v; }
+  });
+ });
+ var courant = new Date().getMonth(), somme = 0, nb = 0;
+ for (var m = 0; m < courant; m++) { if (tot[m] > 0) { somme += tot[m]; nb++; } }
+ if (!nb && tot[courant] > 0) { somme = tot[courant]; nb = 1; }
+ return nb ? somme / nb : 0;
 }
 
 function ouvrirModal(id){ document.getElementById(id).classList.add('show'); }
