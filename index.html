@@ -2266,7 +2266,7 @@ function invaliderStrategieFigee() {
  }
 }
 
-function calcCibles() {
+function calcCibles(sansFige) {
  // Âge de référence : moyenne des deux âges si la date de naissance de Karine est renseignée, sinon âge de Flo seul
  var age1 = ageDepuisDate(DB.dateNaissance);
  if (age1 === null) age1 = DB.simulateur && DB.simulateur.age ? +DB.simulateur.age : 35;
@@ -2286,7 +2286,7 @@ function calcCibles() {
  var pctOr = 0.05 * _k;
  var pctEpargneSec = 0.03 * _k; // Livret A + Fonds euros
  var pctFonds = 0; // fonds euros dans les AV (hors épargne sécurité) — redéfini ci-dessous
- if (DB.strategiePcts) {
+ if (DB.strategiePcts && !sansFige) {
  if (DB.strategiePcts.etf != null) pctActions = DB.strategiePcts.etf;
  if (DB.strategiePcts.scpi != null) pctSCPI = DB.strategiePcts.scpi;
  if (DB.strategiePcts.fonds != null) pctFonds = DB.strategiePcts.fonds;
@@ -2296,7 +2296,7 @@ function calcCibles() {
  if (DB.strategiePcts.epargneSec != null) pctEpargneSec = DB.strategiePcts.epargneSec;
  }
  var pctOblig = 0;
- if (DB.strategiePcts) {
+ if (DB.strategiePcts && !sansFige) {
  // Stratégie figée : elle tient déjà compte des actifs choisis au moment du clic sur « Appliquer »
  if (DB.strategiePcts.oblig != null) pctOblig = DB.strategiePcts.oblig;
  } else {
@@ -2582,6 +2582,7 @@ function renderInvest() {
  var pctOr = _c.pctOr;
  var pctEpargneSec = _c.pctEpargneSec;
  var pctOblig = _c.pctOblig || 0;
+ var risqueStrat = DB.strategieProfil ? DB.strategieProfil.risque : 'moyen';
 
  var moyenneDepenses = moyenneMensuelleBudget(['charges','variables','emprunts','abonnements','loisirs']);
 
@@ -3430,6 +3431,7 @@ function sauvegarderSim() {
 
 function majDateNaissance(val) {
  DB.dateNaissance = val;
+ invaliderStrategieFigee();
  save();
  sauvegarderFirebase();
  if (val) {
@@ -3457,6 +3459,7 @@ function majInfoAgeMoyen() {
 
 function majDateNaissance2(val) {
  DB.dateNaissance2 = val || null;
+ invaliderStrategieFigee();
  save();
  sauvegarderFirebase();
  var a2 = ageDepuisDate(val);
@@ -4176,7 +4179,7 @@ function renderStrategie() {
  ageStrat = aujS.getFullYear() - dnS.getFullYear();
  if (aujS.getMonth() < dnS.getMonth() || (aujS.getMonth() === dnS.getMonth() && aujS.getDate() < dnS.getDate())) ageStrat--;
  } else if (DB.simulateur && DB.simulateur.age) { ageStrat = +DB.simulateur.age; }
- var _cStrat = calcCibles();
+ var _cStrat = calcCibles(true);
  var pctActions = _cStrat.pctActions;
 
  DB.strategieProfil = { obj:obj, horizon:horizon, tmi:tmi, ifi:ifi, risque:risque, scpiEnv:scpiEnvChoix };
@@ -4201,7 +4204,7 @@ function renderStrategie() {
 
  strategies = [];
  var pA = Math.round(pctActions*100);
- var _cStrat2 = calcCibles();
+ var _cStrat2 = calcCibles(true);
  var pSCPI = Math.round(_cStrat2.pctSCPI * 100);
  var pCrowd = Math.round(_cStrat2.pctCrowd * 100);
  var pPE = Math.round(_cStrat2.pctPE * 100);
