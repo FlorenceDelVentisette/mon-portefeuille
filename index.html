@@ -2390,7 +2390,7 @@ function calcAV(l) {
 
 function purgerLigneVide(contrat, ligne) {
  if (!ligne || !DB.av[contrat]) return false;
- var vide = ligne.type === 'fonds' ? (ligne.prixActuel||0) <= 0.005 : (ligne.parts||0) <= 0.00001;
+ var vide = ligne.type === 'fonds' ? (ligne.prixActuel||0) <= 0.005 : (ligne.parts||0) < 0.0005;
  if (!vide) return false;
  var idx = DB.av[contrat].indexOf(ligne);
  if (idx > -1) DB.av[contrat].splice(idx, 1);
@@ -2404,7 +2404,18 @@ function majLigneAV(key, i, champ, val) {
  save(); renderAV();
  if (supprimee) toast('Ligne « '+l.nom+' » supprimée (0 part)');
 }
+function nettoyerLignesAV() {
+ var noms = [];
+ ['avenir2','spirit2'].forEach(function(k){
+  DB.av[k] = (DB.av[k]||[]).filter(function(l){
+   if (l.type !== 'fonds' && (l.parts||0) < 0.0005) { noms.push(l.nom); return false; }
+   return true;
+  });
+ });
+ if (noms.length) { save(); toast('Ligne(s) à 0 part supprimée(s) : ' + noms.join(', ')); }
+}
 function renderAV() {
+ nettoyerLignesAV();
  var t1 = document.getElementById('av-titre-spirit2');
  var t2 = document.getElementById('av-titre-avenir2');
  if (t1) t1.textContent = (DB.nomContratAV1||'Contrat AV 1') + (DB.nomAV1?' — '+DB.nomAV1:'');
@@ -5919,7 +5930,7 @@ function validerArbitrageAV() {
  var partsVente = v.parts ? +v.parts : ligneSource.parts;
  if (partsVente > ligneSource.parts) partsVente = ligneSource.parts;
  ligneSource.parts = Math.round((ligneSource.parts - partsVente) * 100000) / 100000;
- if (ligneSource.parts <= 0.00001) {
+ if (ligneSource.parts < 0.0005) {
  var idx = DB.av[contrat].indexOf(ligneSource);
  if (idx > -1) DB.av[contrat].splice(idx, 1);
  }
