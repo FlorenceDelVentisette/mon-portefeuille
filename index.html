@@ -1609,8 +1609,9 @@ function majTransAV(idx, champ, val) {
   }
  }
  t.parts = nParts; t.prix = nPrix;
+ var supprimee = purgerLigneVide(t.contrat, ligne);
  save(); renderAV();
- toast(ligne ? 'Opération et ligne mises à jour' : 'Opération mise à jour (ligne introuvable, non modifiée)');
+ toast(supprimee ? 'Ligne « '+t.nom+' » supprimée (0 part détenue)' : (ligne ? 'Opération et ligne mises à jour' : 'Opération mise à jour (ligne introuvable, non modifiée)'));
 }
 function recalculerFondsEuros() {
  ['avenir2','spirit2'].forEach(function(k){
@@ -2387,11 +2388,21 @@ function calcAV(l) {
  return { inv:inv, val:val, gain:val-inv, perf:inv>0?(val-inv)/inv:0 };
 }
 
+function purgerLigneVide(contrat, ligne) {
+ if (!ligne || !DB.av[contrat]) return false;
+ var vide = ligne.type === 'fonds' ? (ligne.prixActuel||0) <= 0.005 : (ligne.parts||0) <= 0.00001;
+ if (!vide) return false;
+ var idx = DB.av[contrat].indexOf(ligne);
+ if (idx > -1) DB.av[contrat].splice(idx, 1);
+ return idx > -1;
+}
 function majLigneAV(key, i, champ, val) {
  var l = DB.av[key][i]; if (!l) return;
  if (champ === 'nom') { if (!String(val).trim()) { toast('Le nom ne peut pas être vide', 'var(--red)'); renderAV(); return; } l.nom = String(val).trim(); }
  else { l[champ] = +val || 0; }
+ var supprimee = purgerLigneVide(key, l);
  save(); renderAV();
+ if (supprimee) toast('Ligne « '+l.nom+' » supprimée (0 part)');
 }
 function renderAV() {
  var t1 = document.getElementById('av-titre-spirit2');
