@@ -850,6 +850,7 @@ function validerImport() {
  if (parsed.nomContratAV2 !== undefined) DB.nomContratAV2 = parsed.nomContratAV2;
  if (parsed.enveloppes !== undefined) DB.enveloppes = parsed.enveloppes;
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
+ if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -868,6 +869,7 @@ function validerImport() {
  if (parsed.nomContratAV2 !== undefined) DB.nomContratAV2 = parsed.nomContratAV2;
  if (parsed.enveloppes !== undefined) DB.enveloppes = parsed.enveloppes;
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
+ if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -955,6 +957,7 @@ function chargerFirebase() {
  if (parsed.nomContratAV2 !== undefined) DB.nomContratAV2 = parsed.nomContratAV2;
  if (parsed.enveloppes !== undefined) DB.enveloppes = parsed.enveloppes;
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
+ if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -973,6 +976,7 @@ function chargerFirebase() {
  if (parsed.nomContratAV2 !== undefined) DB.nomContratAV2 = parsed.nomContratAV2;
  if (parsed.enveloppes !== undefined) DB.enveloppes = parsed.enveloppes;
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
+ if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -1142,7 +1146,8 @@ var DB = {
  nomPE: '',
  nomLivret: '',
  enveloppes: { bourse:true, av1:true, av2:true, crowd:true, pe:true, livretA:true },
- actifsChoisis: { etf:true, or:true, scpi:true, crowd:true, pe:true, sec:true, oblig:false, obligPct:5, obligEnv:'av2' },
+ actifsChoisis: { etf:true, or:true, scpi:true, crowd:true, pe:true, sec:true, oblig:false, obligPct:5 },
+ actifsLiens: null,
  dateNaissance: null,
  dateNaissance2: null,
  tauxInvest: 6,
@@ -2216,12 +2221,21 @@ var ACTIFS_CATALOGUE = [
  { id:'crowd', icon:'🏗️', label:'Crowdfunding',                 envs:['crowd'],              envTxt:'Plateforme de crowdfunding' },
  { id:'pe',    icon:'💼', label:'Private Equity',               envs:['pe'],                 envTxt:'Fonds Private Equity' },
  { id:'sec',   icon:'🔐', label:'Épargne de sécurité',          envs:['livretA','av1','av2'],envTxt:'Livret A + fonds euros AV' },
- { id:'oblig', icon:'🧾', label:'Obligations (ETF obligataires)', envs:[],                   envTxt:'au choix : AV 1, AV 2 ou CTO' }
+ { id:'oblig', icon:'🧾', label:'Obligations (ETF obligataires)', envs:['av2'],               envTxt:'' }
 ];
+var ENV_CLES = ['bourse','av1','av2','crowd','pe','livretA','direct'];
+function envLabel(k) {
+ return { bourse:'Bourse (PEA/CTO)', av1:nomContrat1(), av2:nomContrat2(), crowd:'Crowdfunding', pe:'Private Equity', livretA:labelLivret(), direct:'En direct' }[k] || k;
+}
+function actifLiens(id) {
+ var l = DB.actifsLiens && DB.actifsLiens[id];
+ if (Array.isArray(l)) return l;
+ var a = ACTIFS_CATALOGUE.filter(function(x){ return x.id === id; })[0];
+ return a ? a.envs : [];
+}
 function actifsConfig() {
  var c = DB.actifsChoisis || {};
- return { obligPct: (c.obligPct != null && !isNaN(+c.obligPct)) ? Math.min(30, Math.max(1, +c.obligPct)) : 5,
-          obligEnv: (c.obligEnv === 'av1' || c.obligEnv === 'cto') ? c.obligEnv : 'av2' };
+ return { obligPct: (c.obligPct != null && !isNaN(+c.obligPct)) ? Math.min(30, Math.max(1, +c.obligPct)) : 5 };
 }
 function envActive(k) {
  if (k === 'direct') return true;
@@ -2229,8 +2243,7 @@ function envActive(k) {
  return e[k] !== false;
 }
 function actifDisponible(a) {
- if (a.id === 'oblig') return envActive(actifsConfig().obligEnv === 'cto' ? 'bourse' : actifsConfig().obligEnv);
- return a.envs.some(envActive);
+ return actifLiens(a.id).some(envActive);
 }
 function actifCoche(id) {
  var a = ACTIFS_CATALOGUE.filter(function(x){ return x.id === id; })[0];
@@ -2240,8 +2253,8 @@ function actifCoche(id) {
  return v && actifDisponible(a);
 }
 function labelObligEnv() {
- var e = actifsConfig().obligEnv;
- return e === 'av1' ? nomContrat1() : e === 'cto' ? 'CTO ('+labelCTO()+')' : nomContrat2();
+ var l = actifLiens('oblig').filter(envActive);
+ return l.length ? l.map(envLabel).join(' / ') : 'aucune enveloppe choisie';
 }
 function estObligation(nom) {
  return /obligat|\bbonds?\b|\bbd\b|treasury|govt|government|aggregate|\bagg\b|corporate|\bcorp\b|high yield/i.test(nom || '');
@@ -4329,64 +4342,74 @@ function appliquerActifsAuxLignes(lignes) {
 }
 
 function renderActifsChoix() {
+ // Résumé sur la page Stratégie ; le réglage se fait dans ⚙️ Paramètres
  var el = document.getElementById('strat-actifs');
+ if (el) {
+  var h = '<div class="panel mb12"><div class="panel-title">🧩 Actifs utilisés</div><div style="margin-top:8px;font-size:11px;display:flex;flex-direction:column;gap:4px">';
+  ACTIFS_CATALOGUE.forEach(function(a){
+   var on = actifCoche(a.id);
+   var liens = actifLiens(a.id).filter(envActive).map(envLabel).join(' · ') || '—';
+   h += '<div style="opacity:'+(on?'1':'0.45')+'">'+(on?'✅':'⬜')+' <b>'+a.icon+' '+a.label+'</b> <span style="color:var(--blue);font-size:10px">📍 '+liens+'</span></div>';
+  });
+  h += '</div><div style="margin-top:10px"><button class="btn btn-ghost" style="font-size:11px" onclick="ouvrirParametres()">⚙️ Choisir les actifs et leurs enveloppes</button></div></div>';
+  el.innerHTML = h;
+ }
+ renderActifsParam();
+}
+
+function renderActifsParam() {
+ var el = document.getElementById('param-actifs');
  if (!el) return;
  var cfg = actifsConfig();
- var h = '<div class="panel mb12"><div class="panel-title">🧩 Actifs à utiliser</div>'
-  + '<div style="font-size:10px;color:var(--muted);margin:6px 0 10px">Cochez les actifs que vous voulez utiliser. Chaque actif dépend d\'une enveloppe (réglée dans ⚙️ Paramètres). Une enveloppe désactivée grise ses actifs.</div>'
-  + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">';
+ var h = '<div style="font-size:11px;color:var(--purple);font-weight:700;margin-bottom:4px">🧩 Actifs à utiliser</div>'
+  + '<div style="font-size:10px;color:var(--muted);margin-bottom:8px">Cochez chaque actif utilisé, puis cochez les enveloppes dans lesquelles vous le logez. Un actif sans enveloppe active est ignoré.</div>';
  ACTIFS_CATALOGUE.forEach(function(a){
   var dispo = actifDisponible(a);
-  var coche = actifCoche(a.id);
-  var envTxt = a.id === 'oblig' ? 'via ' + labelObligEnv() : a.envTxt;
-  h += '<label style="display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:8px;background:var(--bg3);cursor:'+(dispo?'pointer':'not-allowed')+';opacity:'+(dispo?'1':'0.45')+'">'
-   + '<input type="checkbox" id="actif-'+a.id+'" onchange="majActifs()" '+(coche?'checked ':'')+(dispo?'':'disabled ')+'style="margin-top:2px">'
-   + '<span style="font-size:12px"><b>'+a.icon+' '+a.label+'</b><br><span style="font-size:10px;color:var(--blue)">📍 '+envTxt+'</span>'
-   + (dispo ? '' : '<br><span style="font-size:10px;color:var(--orange)">⛔ enveloppe désactivée</span>')
-   + '</span></label>';
+  var coche = (DB.actifsChoisis && DB.actifsChoisis[a.id] !== undefined) ? !!DB.actifsChoisis[a.id] : (a.id !== 'oblig');
+  var liens = actifLiens(a.id);
+  h += '<div style="padding:8px;border-radius:8px;background:var(--bg3);margin-bottom:6px">'
+   + '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700"><input type="checkbox" id="actif-'+a.id+'" onchange="majActifs()" '+(coche?'checked':'')+'> '+a.icon+' '+a.label
+   + (!dispo ? ' <span style="font-size:10px;color:var(--orange);font-weight:400">⛔ aucune enveloppe active</span>' : '') + '</label>'
+   + '<div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 0 24px;font-size:11px">';
+  ENV_CLES.forEach(function(k){
+   var actif = envActive(k);
+   h += '<label style="display:flex;align-items:center;gap:4px;cursor:pointer;opacity:'+(actif?'1':'0.4')+'"><input type="checkbox" id="lien-'+a.id+'-'+k+'" onchange="majActifs()" '+(liens.indexOf(k)>=0?'checked':'')+'> '+envLabel(k)+'</label>';
+  });
+  h += '</div>';
+  if (a.id === 'oblig') {
+   h += '<div style="margin:6px 0 0 24px;font-size:11px;color:var(--muted)">Part du patrimoine : <input type="number" id="actif-oblig-pct" min="1" max="30" step="1" value="'+cfg.obligPct+'" onchange="majActifs()" style="width:60px"> %'
+    + ' <span style="font-size:10px;color:var(--dim)">(prise au prorata sur SCPI, crowdfunding, PE, or et sécurité)</span></div>';
+  }
+  h += '</div>';
  });
- h += '</div>';
- if (actifCoche('oblig') || (DB.actifsChoisis && DB.actifsChoisis.oblig)) {
-  h += '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:10px;font-size:11px;color:var(--muted)">'
-   + '<span>Obligations : part du patrimoine</span>'
-   + '<input type="number" id="actif-oblig-pct" min="1" max="30" step="1" value="'+cfg.obligPct+'" onchange="majActifs()" style="width:64px"> %'
-   + '<span>dans</span>'
-   + '<select id="actif-oblig-env" onchange="majActifs()">'
-   + '<option value="av1"'+(cfg.obligEnv==='av1'?' selected':'')+'>'+nomContrat1()+'</option>'
-   + '<option value="av2"'+(cfg.obligEnv==='av2'?' selected':'')+'>'+nomContrat2()+'</option>'
-   + '<option value="cto"'+(cfg.obligEnv==='cto'?' selected':'')+'>CTO ('+labelCTO()+')</option>'
-   + '</select></div>'
-   + '<div style="font-size:10px;color:var(--dim);margin-top:4px">Cette part est prise au prorata sur SCPI, crowdfunding, PE, or et épargne de sécurité. La part actions (110−âge) ne bouge pas.</div>';
- }
- h += '</div>';
  el.innerHTML = h;
 }
 
 function majActifs() {
- var prev = DB.actifsChoisis || {};
- var s = { obligPct: prev.obligPct, obligEnv: prev.obligEnv };
+ if (!document.getElementById('actif-etf')) return;
+ var s = { obligPct: (DB.actifsChoisis || {}).obligPct };
+ var liens = {};
  ACTIFS_CATALOGUE.forEach(function(a){
-  var cb = document.getElementById('actif-'+a.id);
-  if (cb && !cb.disabled) s[a.id] = cb.checked;
-  else s[a.id] = prev[a.id] === undefined ? (a.id !== 'oblig') : !!prev[a.id];
+  s[a.id] = document.getElementById('actif-'+a.id).checked;
+  liens[a.id] = ENV_CLES.filter(function(k){ var c = document.getElementById('lien-'+a.id+'-'+k); return c && c.checked; });
  });
  var pc = document.getElementById('actif-oblig-pct');
  if (pc && pc.value !== '' && !isNaN(+pc.value)) s.obligPct = Math.min(30, Math.max(1, +pc.value));
- var ev = document.getElementById('actif-oblig-env');
- if (ev) s.obligEnv = ev.value;
+ var avantC = DB.actifsChoisis, avantL = DB.actifsLiens;
+ DB.actifsChoisis = s;
+ DB.actifsLiens = liens;
  var principaux = ['etf','scpi','crowd','pe','or','sec'];
- var restePrincipal = principaux.some(function(k){ return s[k] && actifDisponible(ACTIFS_CATALOGUE.filter(function(a){ return a.id===k; })[0]); });
- if (!restePrincipal) {
-  toast('Gardez au moins un actif coché (hors obligations)', 'var(--orange)');
-  renderActifsChoix();
+ if (!principaux.some(actifCoche)) {
+  DB.actifsChoisis = avantC; DB.actifsLiens = avantL;
+  toast('Gardez au moins un actif utilisable (coché, avec une enveloppe active)', 'var(--orange)');
+  renderActifsParam();
   return;
  }
- DB.actifsChoisis = s;
  invaliderStrategieFigee();
  save();
  sauvegarderFirebase();
- renderStrategie();
- try { renderInvest(); } catch(e) {}
+ renderActifsChoix();
+ try { renderStrategie(); renderInvest(); } catch(e) {}
 }
 
 function appliquerStrategieInvest() {
@@ -5434,6 +5457,7 @@ function ouvrirParametres() {
  var el = document.getElementById('env-'+k);
  if (el) el.checked = env[k] !== false;
  });
+ renderActifsParam();
  document.getElementById('param-nom-av1').value = DB.nomAV1 || '';
  document.getElementById('param-contrat-av1').value = DB.nomContratAV1 || '';
  document.getElementById('param-nom-av2').value = DB.nomAV2 || '';
@@ -5452,7 +5476,7 @@ function majEnveloppes() {
  var el = document.getElementById('env-'+k);
  if (el) DB.enveloppes[k] = el.checked;
  });
- if (JSON.stringify(DB.enveloppes) !== _avantEnv) invaliderStrategieFigee();
+ if (JSON.stringify(DB.enveloppes) !== _avantEnv) { invaliderStrategieFigee(); renderActifsParam(); }
 }
 function validerParametres() {
  majEnveloppes();
@@ -6140,6 +6164,7 @@ setTimeout(function() {
  <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="env-pe" onchange="majEnveloppes()"> 💼 Private Equity</label>
  <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="env-livretA" onchange="majEnveloppes()"> 🏦 Livret A</label>
  </div>
+ <div id="param-actifs" style="margin-bottom:16px"></div>
  <div style="font-size:11px;color:var(--purple);font-weight:700;margin-bottom:8px">🏷️ Noms des contrats AV</div>
  <div class="fgrid">
  <div class="frow"><label>Titulaire AV 1</label><input type="text" id="param-nom-av1" placeholder="ex: votre prénom"></div>
