@@ -726,6 +726,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <option value="bourse">Bourse (PEA+CTO)</option>
  <option value="av">Assurance Vie</option>
  <option value="crowd">Crowdfunding</option>
+ <option value="pe">Private Equity</option>
  </select>
  </div>
  <div class="fgrid">
@@ -1478,6 +1479,7 @@ function renderDashboard() {
  var avRows = fusionnerRows(DB.annuel && DB.annuel.av, avRowsAuto, avValActuelle);
  var cRows = fusionnerRows(DB.annuel && DB.annuel.crowd, cRowsAuto, 0);
  var peRows = fusionnerRows(DB.annuel && DB.annuel.pe, peRowsAuto, peValActuelle);
+ window._dashRows = { bourse: bRows, av: avRows, crowd: cRows, pe: peRows };
 
  renderTblAnnuel('dash-tbl-bourse', bRows, 'var(--blue)');
  renderTblAnnuel('dash-tbl-av', avRows, 'var(--purple)');
@@ -5401,8 +5403,21 @@ document.addEventListener('click', function(e) {
  }
 });
 
-function ouvrirModalHistorique() {
+function preremplirHistorique() {
+ var env = document.getElementById('mh-env').value;
+ var an = document.getElementById('mh-annee').value;
+ var rows = (window._dashRows && window._dashRows[env]) || [];
+ var r = rows.find(function(x){ return String(x.annee) === String(an); });
+ document.getElementById('mh-situation').value = r ? Math.round(r.situation*100)/100 : 0;
+ document.getElementById('mh-apports').value = r ? Math.round(r.apports*100)/100 : '';
+ document.getElementById('mh-encours').value = r ? Math.round(r.encours*100)/100 : '';
+ document.getElementById('mh-preview').innerHTML = '';
  afficherExistant();
+}
+function ouvrirModalHistorique(env) {
+ if (env) document.getElementById('mh-env').value = env;
+ else document.getElementById('mh-env').value = 'bourse';
+ preremplirHistorique();
  ouvrirModal('modal-historique');
 }
 
@@ -5423,7 +5438,8 @@ function afficherExistant() {
  document.getElementById('mh-existing').innerHTML = html;
 }
 
-document.getElementById('mh-env').addEventListener('change', afficherExistant);
+document.getElementById('mh-env').addEventListener('change', preremplirHistorique);
+document.getElementById('mh-annee').addEventListener('change', preremplirHistorique);
 
 ['mh-apports','mh-encours','mh-situation'].forEach(function(id) {
  document.getElementById(id).addEventListener('input', function() {
@@ -5907,9 +5923,7 @@ function validerArbitrageAV() {
  toast('Arbitrage enregistre !');
 }
 function ouvrirModalHistoriqueAV() {
- document.getElementById('mh-env').value = 'av';
- afficherExistant();
- ouvrirModal('modal-historique');
+ ouvrirModalHistorique('av');
 }
 
 chargerDB();
