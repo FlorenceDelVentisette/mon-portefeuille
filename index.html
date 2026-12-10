@@ -624,6 +624,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <option value="ajout">Achat supplémentaire (support existant)</option>
  <option value="prix">Mettre à jour le prix actuel</option>
  <option value="dividende">Dividendes SCPI → Fond euros</option>
+ <option value="dividende-fonds">Intérêts du fonds euros</option>
  <option value="dividende-parts">Dividendes ETF → Parts</option>
  </select>
  </div>
@@ -5176,9 +5177,9 @@ function majModalAV() {
  var action = document.getElementById('mav-action').value;
  var contrat = document.getElementById('mav-contrat').value;
  document.getElementById('mav-bloc-nouveau').style.display = action === 'achat' ? '' : 'none';
- document.getElementById('mav-bloc-existant').style.display = (action === 'ajout' || action === 'prix' || action === 'dividende' || action === 'dividende-parts') ? '' : 'none';
- document.getElementById('mav-bloc-dividende').style.display = action === 'dividende' ? '' : 'none';
- if (action === 'dividende') {
+ document.getElementById('mav-bloc-existant').style.display = (action === 'ajout' || action === 'prix' || action === 'dividende' || action === 'dividende-fonds' || action === 'dividende-parts') ? '' : 'none';
+ document.getElementById('mav-bloc-dividende').style.display = (action === 'dividende' || action === 'dividende-fonds') ? '' : 'none';
+ if (action === 'dividende' || action === 'dividende-fonds') {
  var fondSel = document.getElementById('mav-fond-dest');
  fondSel.innerHTML = '';
  DB.av[contrat].filter(function(l){ return l.type === 'fonds'; }).forEach(function(l){
@@ -5263,7 +5264,7 @@ if (action === 'prix') {
  }
  return;
 }
-if (action === 'dividende') {
+if (action === 'dividende' || action === 'dividende-fonds') {
 var montantDiv = +(document.getElementById('mav-dividende') ? document.getElementById('mav-dividende').value : 0);
 var nomFond = document.getElementById('mav-fond-dest') ? document.getElementById('mav-fond-dest').value : '';
 var dateDiv = document.getElementById('mav-date-supp') ? document.getElementById('mav-date-supp').value : new Date().toISOString().split('T')[0];
@@ -5274,7 +5275,7 @@ if (fondLigne) { fondLigne.prixActuel = (fondLigne.prixActuel || fondLigne.pru) 
 DB.av.transactions = DB.av.transactions || [];
 DB.av.transactions.push({ type:'dividende', contrat:contrat, nom:nomFond, parts:0, prix:montantDiv, frais:0, date:dateDiv });
 save(); fermerModal('modal-av'); renderAV();
-toast('Dividendes ' + fmt2(montantDiv) + ' ajoutes !');
+toast((action === 'dividende-fonds' ? 'Intérêts ' : 'Dividendes ') + fmt2(montantDiv) + ' ajoutes !');
 return;
 }
 if (action === 'dividende-parts') {
