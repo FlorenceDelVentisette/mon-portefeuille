@@ -201,6 +201,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <button class="nav-btn" onclick="goTo('fiscalite')">📋 Fiscalité</button>
  <button class="nav-btn" onclick="goTo('transmission')">🏛️ Transmission</button>
  <button class="nav-btn" onclick="ouvrirParametres()" title="Paramètres" style="margin-left:auto">⚙️</button>
+ <button class="btn btn-ghost btn-sm" onclick="exporterSauvegarde()" style="margin-left:8px;font-size:10px" title="Télécharger une copie de toutes vos données">💾 Sauvegarde</button>
  <button class="btn btn-red btn-sm" onclick="reinitialiserDonnees()" style="margin-left:8px;font-size:10px">🗑️ Reset</button>
  <div class="nav-right" id="navDate" style="margin-left:8px">—</div>
 </nav>
@@ -921,8 +922,9 @@ function cacherLogin() {
  });
 }
 
+var cloudCharge = false; // vrai seulement après lecture réussie de la sauvegarde en ligne : évite d'écraser le cloud avec des données vides
 function sauvegarderFirebase() {
- if (!currentUser) return;
+ if (!currentUser || !cloudCharge) return;
  return db_firebase.collection('portefeuilles').doc(currentUser.uid).set({
  data: JSON.stringify(DB),
  updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -997,15 +999,15 @@ function chargerFirebase() {
  if (parsed.simulateur !== undefined) DB.simulateur = parsed.simulateur;
  if (parsed.or !== undefined) DB.or = parsed.or;
  if (parsed.crowdfunding !== undefined) DB.crowdfunding = parsed.crowdfunding;
- }
- chargerDB();
+ } else { chargerDB(); } // pas de sauvegarde en ligne : on garde la copie locale
+ cloudCharge = true;
  renderDashboard();
  document.querySelectorAll('.page').forEach(function(p){
  p.style.display = p.classList.contains('active') ? 'block' : 'none';
  });
  setTimeout(initDateNaissance, 300);
  majVisibiliteOnglets();
- }).catch(function(err){ console.error('Erreur chargement Firebase:', err); });
+ }).catch(function(err){ console.error('Erreur chargement Firebase:', err); toast('Lecture de la sauvegarde en ligne impossible : sauvegarde en ligne suspendue. Rechargez la page.', 'var(--red)'); });
 }
 
 auth.getRedirectResult().then(function(result) {
@@ -5528,6 +5530,7 @@ function donneesExistantes() {
   || (av.avenir2 || []).length || (av.spirit2 || []).length || (DB.crowd || []).length || (DB.pe || []).length);
 }
 function verifierPremierLancement() {
+ if (!cloudCharge) return;
  if (DB.parametresFaits === true) return;
  if (donneesExistantes()) { DB.parametresFaits = true; save(); sauvegarderFirebase(); return; } // utilisateur existant : pas de blocage
  ouvrirParametres();
@@ -5578,6 +5581,18 @@ function validerCaisse() {
  }
 }
 
+function exporterSauvegarde() {
+ try {
+  var d = new Date();
+  var nom = 'sauvegarde-portefeuille-' + d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2) + '.json';
+  var blob = new Blob([JSON.stringify(DB)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nom;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  toast('💾 Sauvegarde téléchargée : ' + nom);
+  return true;
+ } catch(e) { toast('Erreur de sauvegarde', 'var(--red)'); return false; }
+}
 function reinitialiserDonnees() {
  if (!confirm('Effacer TOUTES les donnees ?')) return;
  if (!confirm('Derniere confirmation — irreversible !')) return;
