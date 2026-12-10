@@ -1199,7 +1199,13 @@ function sauvegarder(key) {
  } catch(e) { toast('Erreur sauvegarde', 'var(--red)'); }
 }
 
-function save() { sauvegarder(); }
+var _cloudTimer = null;
+function save() {
+ sauvegarder();
+ // Envoie aussi en ligne (regroupe les enregistrements rapprochés)
+ clearTimeout(_cloudTimer);
+ _cloudTimer = setTimeout(function(){ sauvegarderFirebase(); }, 600);
+}
 
 function chargerDB() {
  try {
