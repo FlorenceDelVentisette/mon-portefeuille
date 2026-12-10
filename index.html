@@ -851,6 +851,7 @@ function validerImport() {
  if (parsed.enveloppes !== undefined) DB.enveloppes = parsed.enveloppes;
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
+ if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -870,6 +871,7 @@ function validerImport() {
  if (parsed.enveloppes !== undefined) DB.enveloppes = parsed.enveloppes;
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
+ if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -958,6 +960,7 @@ function chargerFirebase() {
  if (parsed.enveloppes !== undefined) DB.enveloppes = parsed.enveloppes;
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
+ if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -977,6 +980,7 @@ function chargerFirebase() {
  if (parsed.enveloppes !== undefined) DB.enveloppes = parsed.enveloppes;
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
+ if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -1022,6 +1026,7 @@ auth.onAuthStateChanged(function(user) {
  chargerSim();
  initDateNaissance();
  renderDashboard();
+ verifierPremierLancement();
  document.querySelectorAll('.page').forEach(function(p){
  p.style.display = p.classList.contains('active') ? 'block' : 'none';
  });
@@ -1135,7 +1140,7 @@ var DB = {
  ],
  },
  caisse: 0,
- livretA: 121.56,
+ livretA: 0,
  nomAV1: '',
  nomAV2: '',
  nomContratAV1: '',
@@ -1148,6 +1153,7 @@ var DB = {
  enveloppes: { bourse:true, av1:true, av2:true, crowd:true, pe:true, livretA:true },
  actifsChoisis: { etf:true, or:true, scpi:true, crowd:true, pe:true, sec:true, oblig:false, obligPct:5 },
  actifsLiens: null,
+ parametresFaits: false,
  dateNaissance: null,
  dateNaissance2: null,
  tauxInvest: 6,
@@ -5461,6 +5467,12 @@ function ouvrirParametres() {
  if (el) el.checked = env[k] !== false;
  });
  renderActifsParam();
+ document.getElementById('param-dn1').value = DB.dateNaissance || '';
+ document.getElementById('param-dn2').value = DB.dateNaissance2 || '';
+ var _premier = DB.parametresFaits !== true;
+ document.getElementById('param-bienvenue').style.display = _premier ? '' : 'none';
+ document.getElementById('param-annuler').style.display = _premier ? 'none' : '';
+ document.getElementById('param-titre').textContent = _premier ? '⚙️ Paramètres — à remplir en premier' : '⚙️ Paramètres';
  document.getElementById('param-nom-av1').value = DB.nomAV1 || '';
  document.getElementById('param-contrat-av1').value = DB.nomContratAV1 || '';
  document.getElementById('param-nom-av2').value = DB.nomAV2 || '';
@@ -5483,6 +5495,17 @@ function majEnveloppes() {
 }
 function validerParametres() {
  majEnveloppes();
+ var _dn1 = document.getElementById('param-dn1').value;
+ var _dn2 = document.getElementById('param-dn2').value;
+ var _premier = DB.parametresFaits !== true;
+ if (_premier) {
+  if (!_dn1) { toast('Indiquez votre date de naissance pour continuer', 'var(--orange)'); return; }
+  var _env = DB.enveloppes || {};
+  if (!['bourse','av1','av2','crowd','pe','livretA'].some(function(k){ return _env[k] !== false; })) { toast('Cochez au moins une enveloppe', 'var(--orange)'); return; }
+ }
+ if (_dn1 !== (DB.dateNaissance || '')) { majDateNaissance(_dn1 || null); initDateNaissance(); }
+ if (_dn2 !== (DB.dateNaissance2 || '')) { majDateNaissance2(_dn2 || null); }
+ DB.parametresFaits = true;
  DB.nomAV1 = document.getElementById('param-nom-av1').value || '';
  DB.nomContratAV1 = document.getElementById('param-contrat-av1').value || '';
  DB.nomAV2 = document.getElementById('param-nom-av2').value || '';
@@ -5497,6 +5520,17 @@ function validerParametres() {
  majVisibiliteOnglets();
  try { renderStrategie(); renderInvest(); } catch(e) {}
  toast('Parametres enregistres !');
+}
+function donneesExistantes() {
+ var av = DB.av || {};
+ return !!(DB.dateNaissance || DB.nomAV1 || DB.nomContratAV1 || DB.nomAV2 || DB.nomContratAV2 || DB.nomPEA || DB.nomCTO
+  || (DB.bourse && ((DB.bourse.transactions || []).length || (DB.bourse.positions || []).length))
+  || (av.avenir2 || []).length || (av.spirit2 || []).length || (DB.crowd || []).length || (DB.pe || []).length);
+}
+function verifierPremierLancement() {
+ if (DB.parametresFaits === true) return;
+ if (donneesExistantes()) { DB.parametresFaits = true; save(); sauvegarderFirebase(); return; } // utilisateur existant : pas de blocage
+ ouvrirParametres();
 }
 function majVisibiliteOnglets() {
  var env = DB.enveloppes || {};
@@ -6157,7 +6191,17 @@ setTimeout(function() {
 <!-- Modal Parametres -->
 <div class="modal-bg" id="modal-params">
  <div class="modal" style="max-width:500px">
- <h3>⚙️ Paramètres</h3>
+ <h3 id="param-titre">⚙️ Paramètres</h3>
+ <div id="param-bienvenue" style="display:none;background:var(--bg3);border-left:3px solid var(--purple);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;line-height:1.5">
+ <b>👋 Bienvenue.</b><br>Avant de commencer, remplissez ces paramètres. Ils servent à tous les calculs de l'appli.<br>
+ <span style="color:var(--muted)">1. Vos dates de naissance · 2. Vos enveloppes · 3. Vos actifs · 4. Les noms de vos contrats.</span><br>
+ <span style="color:var(--muted)">Vous pourrez tout modifier plus tard avec ⚙️.</span>
+ </div>
+ <div style="font-size:11px;color:var(--purple);font-weight:700;margin-bottom:8px">🎂 Dates de naissance</div>
+ <div class="fgrid" style="margin-bottom:16px">
+ <div class="frow"><label>Vous (obligatoire)</label><input type="date" id="param-dn1"></div>
+ <div class="frow"><label>Conjoint(e) (si vous investissez en couple)</label><input type="date" id="param-dn2"></div>
+ </div>
  <div style="font-size:11px;color:var(--purple);font-weight:700;margin-bottom:8px">📋 Enveloppes actives</div>
  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;font-size:12px">
  <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="env-bourse" onchange="majEnveloppes()"> 📈 Bourse (PEA/CTO)</label>
@@ -6185,7 +6229,7 @@ setTimeout(function() {
  </div>
  <div class="modal-btns">
  <button class="btn btn-purple" onclick="validerParametres()">Enregistrer</button>
- <button class="btn btn-ghost" onclick="fermerModal('modal-params')">Annuler</button>
+ <button class="btn btn-ghost" id="param-annuler" onclick="fermerModal('modal-params')">Annuler</button>
  </div>
  </div>
 </div>
