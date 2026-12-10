@@ -5803,7 +5803,7 @@ function arbRenderAchats() {
  var isFonds = type === 'fonds';
  var isScpiEtf = type === 'scpi' || type === 'etf';
  var prixLabel = isFonds ? 'Montant (euros)' : 'Prix/part (euros)';
- var showParts = isScpiEtf && !isNew;
+ var showParts = isScpiEtf;
  html += '<div style="margin-bottom:8px;padding:8px;background:rgba(0,0,0,0.2);border-radius:6px">'+
  '<div style="display:grid;grid-template-columns:1fr'+(showParts?' 90px':'')+' 90px 28px;gap:6px;align-items:center;margin-bottom:'+(isNew?'6px':'0')+'">'+
  '<select data-ai="'+i+'" onchange="_arbAchats['+i+'].nom=this.value;_arbAchats['+i+'].parts=\'\';arbRenderAchats()">'+arbOptionsAchat(contrat, a.nom)+'</select>'+
