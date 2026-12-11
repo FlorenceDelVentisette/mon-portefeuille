@@ -687,6 +687,16 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  </div>
 </div>
 
+<!-- Modal rendements mensuels PE -->
+<div class="modal-bg" id="modal-pemois">
+ <div class="modal" style="max-width:480px;width:95%">
+ <h3 id="pemois-titre">Rendements mensuels</h3>
+ <div class="c-muted" style="font-size:11px;margin-bottom:8px">Saisissez le rendement de chaque mois, en %. Chaque mois part de la valeur du mois précédent. Un mois laissé vide compte pour 0 %.</div>
+ <div id="pemois-liste" style="max-height:55vh;overflow:auto"></div>
+ <div class="modal-btns"><button class="btn btn-ghost" onclick="fermerModal('modal-pemois')">Fermer</button></div>
+ </div>
+</div>
+
 <!-- Modal Remboursements crowdfunding -->
 <div class="modal-bg" id="modal-rembs">
  <div class="modal" style="max-width:560px;width:95%">
@@ -876,6 +886,7 @@ function validerImport() {
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
+ if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -897,6 +908,7 @@ function validerImport() {
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
+ if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -988,6 +1000,7 @@ function chargerFirebase() {
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
+ if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -1009,6 +1022,7 @@ function chargerFirebase() {
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
+ if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -1481,7 +1495,7 @@ function renderDashboard() {
  else peAnnees = Object.keys(peParAn).sort();
  function peCoutJusqua(yr) {
   var v = 0;
-  DB.pe.forEach(function(a){ var ay = a.date ? a.date.substring(0,4) : new Date().getFullYear().toString(); if (ay <= yr) v += a.parts * a.prixAchat; });
+  DB.pe.forEach(function(a){ var ay = a.date ? a.date.substring(0,4) : new Date().getFullYear().toString(); if (ay <= yr) v += a.parts * a.prixAchat * peFacteur(a, yr + '-12'); });
   return v;
  }
  var peRowsAuto = peAnnees.map(function(yr) {
@@ -2681,11 +2695,57 @@ function renderPE() {
    var v=lignes[0].rendement||'';
    bloc+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0"><span style="min-width:140px">'+n+' <span class="c-muted">('+lignes.length+' ligne'+(lignes.length>1?'s':'')+')</span></span>'+
    '<input type="number" id="pe-rdt-'+k+'" class="inp-sm" value="'+v+'" step="0.1" placeholder="%" style="width:80px">'+
-   '<button class="btn btn-ghost btn-sm" onclick="appliquerRdtPE('+k+')">Appliquer à toutes les lignes</button></div>';
+   '<button class="btn btn-ghost btn-sm" onclick="appliquerRdtPE('+k+')">Appliquer à toutes les lignes</button>'+
+   '<button class="btn btn-ghost btn-sm" onclick="ouvrirPeMois('+k+')">📅 Rendements mensuels</button></div>';
   });
   bloc+='</div>';
  }
  document.getElementById('pe-tbl').innerHTML=bloc+h+'</tbody></table>';
+}
+function peMoisListe(nom) {
+ var min = '';
+ DB.pe.forEach(function(a){ if (a.nom===nom && a.date && (!min || a.date.substring(0,7) < min)) min = a.date.substring(0,7); });
+ if (!min) return [];
+ var now = new Date(), fin = now.getFullYear() + '-' + ('0'+(now.getMonth()+1)).slice(-2), liste = [], y = +min.substring(0,4), m = +min.substring(5,7);
+ while (true) { var ym = y + '-' + ('0'+m).slice(-2); liste.push(ym); if (ym >= fin) break; m++; if (m > 12) { m = 1; y++; } }
+ return liste;
+}
+// Facteur de valorisation d'une ligne : produit des (1+rendement du mois) du mois d'achat jusqu'au mois jusqueYM
+function peFacteur(a, jusqueYM) {
+ var mois = (DB.peMois && DB.peMois[a.nom]) || null;
+ if (!mois || !a.date) return 1;
+ var f = 1;
+ Object.keys(mois).sort().forEach(function(ym){
+  if (ym >= a.date.substring(0,7) && ym <= jusqueYM && mois[ym] !== '' && mois[ym] !== null && !isNaN(+mois[ym])) f *= (1 + (+mois[ym])/100);
+ });
+ return f;
+}
+function ouvrirPeMois(k) {
+ var nom = (window._peNoms||[])[k]; if (nom === undefined) return;
+ window._peMoisNom = nom;
+ document.getElementById('pemois-titre').textContent = 'Rendements mensuels — ' + nom;
+ renderPeMois();
+ ouvrirModal('modal-pemois');
+}
+function renderPeMois() {
+ var nom = window._peMoisNom, mois = (DB.peMois && DB.peMois[nom]) || {}, noms = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+ var h = '<table style="width:100%"><tbody>';
+ peMoisListe(nom).forEach(function(ym){
+  var v = mois[ym]; if (v === undefined || v === null) v = '';
+  h += '<tr><td>' + noms[+ym.substring(5,7)-1] + ' ' + ym.substring(0,4) + '</td><td class="r"><input type="number" class="inp-sm" step="0.01" placeholder="%" value="' + v + '" onchange="majPeMois(\'' + ym + '\', this.value)" style="width:90px"></td></tr>';
+ });
+ document.getElementById('pemois-liste').innerHTML = h + '</tbody></table>';
+}
+function majPeMois(ym, val) {
+ var nom = window._peMoisNom;
+ if (!DB.peMois) DB.peMois = {};
+ if (!DB.peMois[nom]) DB.peMois[nom] = {};
+ if (val === '') delete DB.peMois[nom][ym]; else DB.peMois[nom][ym] = +val;
+ var fin = new Date().getFullYear() + '-' + ('0'+(new Date().getMonth()+1)).slice(-2);
+ var utilise = Object.keys(DB.peMois[nom]).length > 0;
+ if (utilise) DB.pe.forEach(function(a){ if (a.nom === nom) { var f = peFacteur(a, fin); a.rendement = +((f-1)*100).toFixed(4); a.prixActuel = +(a.prixAchat*f).toFixed(4); } });
+ renderPE(); try { renderDashboard(); } catch(e) {}
+ save(); sauvegarderFirebase();
 }
 function appliquerRdtPE(k) {
  var nom=(window._peNoms||[])[k]; var el=document.getElementById('pe-rdt-'+k);
