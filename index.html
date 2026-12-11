@@ -1473,9 +1473,20 @@ function renderDashboard() {
  });
  var peValActuelle = 0;
  DB.pe.forEach(function(a){ peValActuelle += a.parts * a.prixActuel; });
- var peRowsAuto = Object.keys(peParAn).sort().map(function(yr, i, arr) {
- return { annee: yr, situation: 0, apports: peParAn[yr].apports,
- encours: i === arr.length-1 ? peValActuelle : peParAn[yr].apports };
+ // Toutes les années de la première à l'année en cours. Seule la valeur actuelle est connue :
+ // années passées = capital investi cumulé (valorisé au prix d'achat), année en cours = valeur actuelle.
+ var peAnneesAchat = Object.keys(peParAn).filter(function(y){ return y !== '?'; }).sort();
+ var peAnnees = [];
+ if (peAnneesAchat.length) { for (var py = +peAnneesAchat[0]; py <= new Date().getFullYear(); py++) peAnnees.push(String(py)); }
+ else peAnnees = Object.keys(peParAn).sort();
+ function peCoutJusqua(yr) {
+  var v = 0;
+  DB.pe.forEach(function(a){ var ay = a.date ? a.date.substring(0,4) : new Date().getFullYear().toString(); if (ay <= yr) v += a.parts * a.prixAchat; });
+  return v;
+ }
+ var peRowsAuto = peAnnees.map(function(yr) {
+ return { annee: yr, situation: 0, apports: (peParAn[yr] ? peParAn[yr].apports : 0),
+ encours: (yr === new Date().getFullYear().toString()) ? peValActuelle : peCoutJusqua(yr) };
  });
 
  function renderTblAnnuel(containerId, rows, color) {
