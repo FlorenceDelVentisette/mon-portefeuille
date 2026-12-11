@@ -1443,7 +1443,7 @@ function renderDashboard() {
  // Intérêts reçus jusqu'à la fin d'une année, selon la date de chaque remboursement
  function crowdIntAvant(p, yr) {
  if (p.rembs && p.rembs.length) {
-  return p.rembs.reduce(function(s, r){ return s + (((r.date||'').substring(0,4) <= yr) ? (+r.int||0) : 0); }, 0);
+  return p.rembs.reduce(function(s, r){ return s + ((r.recu !== false && (r.date||'').substring(0,4) <= yr) ? (+r.int||0) : 0); }, 0);
  }
  var ip = p.intPercus||0; if (!ip) return 0;
  var yi = p.remb ? Math.min(+p.remb.substring(0,4), +currentYearStr) : +currentYearStr;
@@ -2533,6 +2533,7 @@ function calcCrowd(p) {
 }
 
 function renderCrowd() {
+ DB.crowd.forEach(function(p){ if (p.rembs && p.rembs.length) rembsSync(p); });
  var totInv=0, totIntNets=0, totVal=0, nbRetards=0, nbEnCours=0;
  var actifs=[], rembourses=[];
  DB.crowd.forEach(function(p,i){
@@ -2594,14 +2595,27 @@ function renderCrowd() {
    hr+'</tbody></table></div>';
  }
 
+ // Récap annuel : intérêts perçus à la date réelle de chaque remboursement, à venir selon les échéances prévues
+ var tx = tauxFiscCrowd();
  var annees={};
+ function an(y){ if(!annees[y]) annees[y]={percus:0,aVenir:0}; return annees[y]; }
  DB.crowd.forEach(function(p){
  var c=calcCrowd(p);
- var yr=c.dateRemb?c.dateRemb.getFullYear():'?';
- if(!annees[yr]) annees[yr]={percus:0,aVenir:0};
- if(c.statut==='Remboursé') annees[yr].percus+=p.intPercus;
- else annees[yr].aVenir+=c.intNets;
+ var yrRemb=c.dateRemb?c.dateRemb.getFullYear():'?';
+ if (p.rembs && p.rembs.length) {
+  var recuBrut=0, aDesPrevus=false;
+  p.rembs.forEach(function(r){
+   var y = r.date ? +r.date.substring(0,4) : yrRemb;
+   var ib = +r.int||0;
+   if (r.recu !== false) { an(y).percus += ib*(1-tx); recuBrut += ib; }
+   else { an(y).aVenir += ib*(1-tx); aDesPrevus = true; }
+  });
+  if (!aDesPrevus && !(p.capRemb>=p.montant)) { var reste=Math.max(c.intBruts-recuBrut,0); if (reste>0) an(yrRemb).aVenir += reste*(1-tx); }
+ } else if (c.statut==='Remboursé') an(yrRemb).percus += (p.intPercus||0)*(1-tx);
+ else an(yrRemb).aVenir += Math.max(c.intBruts-(p.intPercus||0),0)*(1-tx);
  });
+ var ys = Object.keys(annees).filter(function(y){ return y!=='?'; }).map(Number);
+ if (ys.length) { for (var yy=Math.min.apply(null,ys); yy<=Math.max.apply(null,ys); yy++) an(yy); }
  var ra='<div style="display:flex;gap:10px;flex-wrap:wrap">';
  Object.keys(annees).sort().forEach(function(yr){
  var a=annees[yr];
@@ -5435,9 +5449,15 @@ DB.av.transactions.push({type:'achat', contrat:contrat, nom:nom, parts:parts||1,
 save(); fermerModal('modal-av'); renderAV();
 }
 var _rembsIdx = -1;
+function jourISO(d) { return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function normaliserRembs(p) {
+ var auj = jourISO(new Date());
+ (p.rembs||[]).forEach(function(r){ if (r.recu === undefined) r.recu = !(r.date && r.date > auj); });
+}
 function rembsSync(p) {
+ normaliserRembs(p);
  var c = 0, it = 0;
- (p.rembs||[]).forEach(function(r){ c += +(r.cap||0); it += +(r.int||0); });
+ (p.rembs||[]).forEach(function(r){ if (r.recu === false) return; c += +(r.cap||0); it += +(r.int||0); });
  p.capRemb = Math.round(c*100)/100; p.intPercus = Math.round(it*100)/100;
 }
 function ouvrirRembs(i) {
@@ -5459,14 +5479,23 @@ function renderRembs() {
  var h = '<div class="c-muted" style="font-size:11px;margin-bottom:6px">'+p.nom+' — investi '+fmt(p.montant)+'</div>';
  if (!rs.length) h += '<div class="c-muted" style="padding:8px 0">Aucun remboursement</div>';
  else {
-  h += '<table><thead><tr><th>Date</th><th class="r">Capital</th><th class="r">Intérêts bruts</th><th></th></tr></thead><tbody>';
+  h += '<table><thead><tr><th>Date</th><th class="r">Capital</th><th class="r">Intérêts bruts</th><th class="r">Reçu</th><th></th></tr></thead><tbody>';
   rs.forEach(function(o){
-   h += '<tr><td><input type="date" '+st+' value="'+(o.r.date||'')+'" onchange="majRemb('+o.k+',\'date\',this.value)"></td>'+
+   h += '<tr style="'+(o.r.recu===false?'opacity:.6':'')+'"><td><input type="date" '+st+' value="'+(o.r.date||'')+'" onchange="majRemb('+o.k+',\'date\',this.value)"></td>'+
    '<td><input type="number" step="0.01" '+st+' value="'+(o.r.cap||0)+'" onchange="majRemb('+o.k+',\'cap\',this.value)"></td>'+
    '<td><input type="number" step="0.01" '+st+' value="'+(o.r.int||0)+'" onchange="majRemb('+o.k+',\'int\',this.value)"></td>'+
+   '<td class="r"><input type="checkbox" '+(o.r.recu!==false?'checked':'')+' onchange="majRemb('+o.k+',\'recu\',this.checked)" title="Cochez quand le versement est arrivé"></td>'+
    '<td><button class="btn btn-red btn-sm" onclick="supprimerRemb('+o.k+')">✕</button></td></tr>';
   });
   h += '</tbody></table>';
+ }
+ if (p.type === 'Mensuel') {
+  var jourDef = window._rbJour || (p.date ? +p.date.substring(8,10) : 1);
+  h += '<div style="margin-top:10px;padding:8px;border:1px dashed var(--border);border-radius:6px;font-size:12px">'+
+   '<b>Projet mensuel</b> — intérêts versés chaque mois, capital à la fin.<br>'+
+   '<span style="display:inline-flex;align-items:center;gap:6px;margin-top:6px">Jour du mois <input type="number" id="rb-jour" min="1" max="31" value="'+jourDef+'" style="width:60px" onchange="window._rbJour=+this.value"></span> '+
+   '<button class="btn btn-purple btn-sm" onclick="genererEcheances()">Générer les échéances</button> '+
+   '<button class="btn btn-ghost btn-sm" onclick="cocherEcheancesPassees()">✔ Cocher les échéances passées</button></div>';
  }
  var reste = Math.max((p.montant||0)-(p.capRemb||0),0);
  h += '<div style="margin-top:8px;font-size:12px">Total capital remboursé : <b>'+fmt2(p.capRemb||0)+'</b> · Intérêts bruts : <b>'+fmt2(p.intPercus||0)+'</b> · Capital restant : <b>'+fmt2(reste)+'</b></div>';
@@ -5474,6 +5503,42 @@ function renderRembs() {
  document.getElementById('rembs-liste').innerHTML = h;
 }
 function rembsSauver() { var p = DB.crowd[_rembsIdx]; rembsSync(p); save(); renderRembs(); renderCrowd(); }
+function ajouterMois(dateStr, k, jour) {
+ var d = new Date(dateStr + 'T00:00:00');
+ var y = d.getFullYear(), m = d.getMonth() + k;
+ var dernier = new Date(y, m + 1, 0).getDate();
+ return jourISO(new Date(y, m, Math.min(jour, dernier)));
+}
+function genererEcheances() {
+ var p = DB.crowd[_rembsIdx]; if (!p) return;
+ if (!p.date || !p.duree || !p.montant) { toast('Il manque la date, la durée ou le montant du projet', 'var(--red)'); return; }
+ var jour = Math.max(1, Math.min(31, +document.getElementById('rb-jour').value || 1));
+ window._rbJour = jour;
+ p.rembs = p.rembs || [];
+ var moisExistants = {};
+ p.rembs.forEach(function(r){ if (r.date) moisExistants[r.date.substring(0,7)] = true; });
+ var interet = Math.round(p.montant * (p.taux||0) / 100 / 12 * 100) / 100;
+ var capDeja = p.rembs.reduce(function(s,r){ return s + (+r.cap||0); }, 0);
+ var ajoutes = 0, derniere = '';
+ for (var k = 1; k <= p.duree; k++) {
+  var d = ajouterMois(p.date, k, jour);
+  derniere = d;
+  if (moisExistants[d.substring(0,7)]) continue;
+  var estDerniere = (k === p.duree);
+  p.rembs.push({ date: d, cap: (estDerniere ? Math.max(p.montant - capDeja, 0) : 0), int: interet, recu: false });
+  ajoutes++;
+ }
+ if (derniere) p.remb = derniere;
+ rembsSauver();
+ toast(ajoutes + ' échéance(s) ajoutée(s), marquées « à recevoir »');
+}
+function cocherEcheancesPassees() {
+ var p = DB.crowd[_rembsIdx]; if (!p || !p.rembs) return;
+ var auj = jourISO(new Date()), n = 0;
+ p.rembs.forEach(function(r){ if (r.recu === false && r.date && r.date <= auj) { r.recu = true; n++; } });
+ rembsSauver();
+ toast(n + ' échéance(s) passée(s) cochée(s) comme reçues');
+}
 function ajouterRemb() {
  var p = DB.crowd[_rembsIdx]; if (!p) return;
  var d = document.getElementById('rb-date').value;
@@ -5481,13 +5546,13 @@ function ajouterRemb() {
  if (!d) { toast('Choisis une date !', 'var(--red)'); return; }
  if (!c && !it) { toast('Saisis un capital ou des intérêts !', 'var(--red)'); return; }
  p.rembs = p.rembs || [];
- p.rembs.push({ date: d, cap: c, int: it });
+ p.rembs.push({ date: d, cap: c, int: it, recu: d <= jourISO(new Date()) });
  document.getElementById('rb-cap').value = ''; document.getElementById('rb-int').value = '';
  rembsSauver(); toast('Remboursement ajouté');
 }
 function majRemb(k, champ, val) {
  var p = DB.crowd[_rembsIdx]; if (!p || !p.rembs[k]) return;
- p.rembs[k][champ] = champ === 'date' ? val : (+val || 0);
+ p.rembs[k][champ] = (champ === 'date') ? val : (champ === 'recu' ? !!val : (+val || 0));
  rembsSauver();
 }
 function supprimerRemb(k) {
