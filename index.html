@@ -697,7 +697,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;align-items:end">
  <div class="frow" style="margin:0"><label>Date</label><input type="date" id="rb-date"></div>
  <div class="frow" style="margin:0"><label>Capital (€)</label><input type="number" id="rb-cap" step="0.01"></div>
- <div class="frow" style="margin:0"><label>Intérêts nets (€)</label><input type="number" id="rb-int" step="0.01"></div>
+ <div class="frow" style="margin:0"><label>Intérêts bruts (€)</label><input type="number" id="rb-int" step="0.01"></div>
  <button class="btn btn-green btn-sm" onclick="ajouterRemb()">Ajouter</button>
  </div>
  </div>
@@ -729,7 +729,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  </div>
  <div class="fgrid">
  <div class="frow"><label>Capital remboursé (€)</label><input type="number" id="mc-capremb" step="1" value="0"></div>
- <div class="frow"><label>Intérêts perçus nets (€)</label><input type="number" id="mc-intpercus" step="0.01" value="0"></div>
+ <div class="frow"><label>Intérêts perçus bruts (€)</label><input type="number" id="mc-intpercus" step="0.01" value="0"></div>
  </div>
  <div class="modal-btns">
  <button class="btn btn-purple" onclick="validerCrowd()">Valider</button>
@@ -875,6 +875,7 @@ function validerImport() {
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
+ if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -895,6 +896,7 @@ function validerImport() {
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
+ if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -985,6 +987,7 @@ function chargerFirebase() {
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
+ if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -1005,6 +1008,7 @@ function chargerFirebase() {
  if (parsed.actifsChoisis !== undefined) DB.actifsChoisis = parsed.actifsChoisis;
  if (parsed.actifsLiens !== undefined) DB.actifsLiens = parsed.actifsLiens;
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
+ if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -1182,7 +1186,7 @@ var DB = {
  dateNaissance2: null,
  tauxInvest: 6,
  cibleLivretA: null,
- fiscal: { rfr: 50000, parts: 2.5, dateOuvAV: null, dateOuvPEA: null },
+ fiscal: { rfr: 50000, parts: 2.5, dateOuvAV: null, dateOuvAV1: null, dateOuvAV2: null, dateOuvPEA: null },
  tickers: {}, // nom ETF -> ticker Google Finance
  fraisBourse: 3.64, // frais de courtage inclus dans le coût d'achat Sheets // valeur exacte Sheets
 };
@@ -1190,6 +1194,8 @@ var DB = {
 var MOIS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 var moisBudget = new Date().getMonth();
 var TAUX_FISC = 0.186;
+// Taux d'imposition des intérêts crowdfunding : le plus avantageux entre flat tax 31,4 % et barème (TMI + 18,6 %), comme dans l'onglet Fiscalité
+function tauxFiscCrowd() { var t = 0.186; try { t = Math.min(0.314, getTMI()/100 + 0.186); } catch(e) {} return t; }
 
 var fmt = function(n) {
  return new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n||0);
@@ -2507,7 +2513,7 @@ function calcCrowd(p) {
  dateRemb.setMonth(dateRemb.getMonth()+parseInt(p.duree));
  }
  var intBruts=p.montant*(p.taux/100)*(p.duree/12);
- var intNets=intBruts*(1-TAUX_FISC);
+ var intNets=intBruts*(1-tauxFiscCrowd());
  var capRest=Math.max(p.montant-p.capRemb,0);
  var valeurEco=capRest+p.capRemb+p.intPercus;
  var statut='En cours', jours=null, retard=false;
@@ -2572,7 +2578,7 @@ function renderCrowd() {
   });
   return h;
  }
- var entete='<table><thead><tr><th>Projet</th><th>Date</th><th class="r">Montant</th><th>Durée</th><th>Type</th><th class="r">Taux</th><th>Remb.</th><th>Cap. remb.</th><th>Int. percus</th><th>Statut</th><th class="r">Valeur éco.</th><th></th></tr></thead><tbody>';
+ var entete='<table><thead><tr><th>Projet</th><th>Date</th><th class="r">Montant</th><th>Durée</th><th>Type</th><th class="r">Taux</th><th>Remb.</th><th>Cap. remb.</th><th>Int. bruts perçus</th><th>Statut</th><th class="r">Valeur éco.</th><th></th></tr></thead><tbody>';
  var h=entete+lignesCrowd(actifs);
  document.getElementById('crowd-tbl').innerHTML=h+'</tbody></table>';
 
@@ -3228,9 +3234,11 @@ function renderFiscalite() {
  else { ctoPV+=pv; ctoInv+=p.coutAchat; }
  });
 
- var avInv=0, avVal=0;
+ var avInv=0, avVal=0, avGk={};
  ['avenir2','spirit2'].forEach(function(k){
- DB.av[k].forEach(function(l){ var c=calcAV(l); avInv+=c.inv; avVal+=c.val; });
+ var gi=0, gv=0;
+ DB.av[k].forEach(function(l){ var c=calcAV(l); avInv+=c.inv; avVal+=c.val; gi+=c.inv; gv+=c.val; });
+ avGk[k]=gv-gi;
  });
  var avGains=avVal-avInv;
 
@@ -3238,7 +3246,9 @@ function renderFiscalite() {
  var rfr = (DB.fiscal&&DB.fiscal.rfr)||50000;
  var parts = (DB.fiscal&&DB.fiscal.parts)||2.5;
 
- var dateOuvAV = (DB.fiscal&&DB.fiscal.dateOuvAV) || null;
+ var _fi = DB.fiscal || {};
+ var dateOuvAV1 = _fi.dateOuvAV1 !== undefined ? _fi.dateOuvAV1 : (_fi.dateOuvAV || null);
+ var dateOuvAV2 = _fi.dateOuvAV2 !== undefined ? _fi.dateOuvAV2 : (_fi.dateOuvAV || null);
  var dateOuvPEA = (DB.fiscal&&DB.fiscal.dateOuvPEA) || null;
  var today = new Date();
  function anciennete(dateStr) {
@@ -3259,13 +3269,19 @@ function renderFiscalite() {
  ? '<span style="color:var(--green)">✅ '+label+' — seuil atteint</span>'
  : '<span style="color:var(--orange)">⏳ '+label+' — seuil dans '+(Math.ceil((seuilAns-ans)*12))+' mois</span>';
  }
- var ansAV = anciennete(dateOuvAV);
+ var ansAV1 = anciennete(dateOuvAV1), ansAV2 = anciennete(dateOuvAV2);
+ var contratsAV = [
+  { k:'spirit2', env:'av1', nom:nomContrat1(), ans:ansAV1 },
+  { k:'avenir2', env:'av2', nom:nomContrat2(), ans:ansAV2 }
+ ].filter(function(c){ return envActive(c.env); });
+ contratsAV.forEach(function(c){ c.mature = c.ans === null ? true : c.ans >= 8; });
+ var ansAV = contratsAV.some(function(c){ return c.ans === null; }) ? null : 0;
+ var avMature = contratsAV.every(function(c){ return c.mature; });
  var ansPEA = anciennete(dateOuvPEA);
- var avMature = ansAV !== null && ansAV >= 8;
  var peaMature = ansPEA !== null && ansPEA >= 5;
 
  var elParams = document.getElementById('fisc-params');
- elParams.innerHTML = '<div style="background:var(--bg3);border-radius:8px;padding:12px;margin-bottom:16px">'
+ elParams.innerHTML = bannerFisc() + '<div style="background:var(--bg3);border-radius:8px;padding:12px;margin-bottom:16px">'
  +'<div style="font-size:10px;color:var(--purple);font-weight:700;text-transform:uppercase;margin-bottom:8px">⚙️ Paramètres fiscaux</div>'
  +'<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:10px">'
  +'<div><div style="font-size:10px;color:var(--muted)">Revenu fiscal de référence</div>'
@@ -3275,7 +3291,7 @@ function renderFiscalite() {
  +'<input type="number" id="fisc-inp-parts" style="width:100%;margin-top:4px" value="'+parts+'" step="0.5">'
  +'</div>'
  +'</div>'
- +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">'
+ +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">'
  +'<div><div style="font-size:10px;color:var(--muted)">TMI calculée</div>'
  +'<div style="font-size:20px;font-weight:800;color:var(--orange);margin-top:4px">'+tmi+' %</div>'
  +'</div>'
@@ -3289,36 +3305,33 @@ function renderFiscalite() {
  for(var y=1990;y<=new Date().getFullYear();y++) html+='<option value="'+y+'"'+(sel===y?' selected':'')+'>'+y+'</option>';
  return html;
  }
- var avM = dateOuvAV ? +dateOuvAV.split('-')[1] : 0;
- var avY = dateOuvAV ? +dateOuvAV.split('-')[0] : 0;
- var peaM = dateOuvPEA ? +dateOuvPEA.split('-')[1] : 0;
- var peaY = dateOuvPEA ? +dateOuvPEA.split('-')[0] : 0;
- return ''
- +'<div><div style="font-size:10px;color:var(--muted)">Ouverture AV</div>'
- +'<div style="display:flex;gap:4px;margin-top:4px">'
- +'<select id="fisc-av-m" style="flex:1;font-size:11px"><option value="">Mois</option>'+moisOptions(avM)+'</select>'
- +'<select id="fisc-av-y" style="flex:1;font-size:11px">'+anneeOptions(avY)+'</select>'
- +'</div>'
- +'<div id="fisc-av-lbl" style="font-size:9px;margin-top:3px">'+labelAnciennete(ansAV, 8)+'</div>'
- +'</div>'
- +'<div><div style="font-size:10px;color:var(--muted)">Ouverture PEA</div>'
- +'<div style="display:flex;gap:4px;margin-top:4px">'
- +'<select id="fisc-pea-m" style="flex:1;font-size:11px"><option value="">Mois</option>'+moisOptions(peaM)+'</select>'
- +'<select id="fisc-pea-y" style="flex:1;font-size:11px">'+anneeOptions(peaY)+'</select>'
- +'</div>'
- +'<div id="fisc-pea-lbl" style="font-size:9px;margin-top:3px">'+labelAnciennete(ansPEA, 5)+'</div>'
- +'</div>';
+ var champs = [];
+ contratsAV.forEach(function(c){ champs.push({ id:'fisc-'+c.env, champ:(c.env==='av1'?'dateOuvAV1':'dateOuvAV2'), label:'Ouverture '+c.nom, date:(c.env==='av1'?dateOuvAV1:dateOuvAV2), ans:c.ans, seuil:8 }); });
+ if (envActive('bourse')) champs.push({ id:'fisc-pea', champ:'dateOuvPEA', label:'Ouverture PEA ('+labelPEA()+')', date:dateOuvPEA, ans:ansPEA, seuil:5 });
+ window._fiscChamps = champs;
+ return champs.map(function(f){
+  var m = f.date ? +f.date.split('-')[1] : 0, y = f.date ? +f.date.split('-')[0] : 0;
+  return '<div><div style="font-size:10px;color:var(--muted)">'+f.label+'</div>'
+   +'<div style="display:flex;gap:4px;margin-top:4px">'
+   +'<select id="'+f.id+'-m" style="flex:1;font-size:11px"><option value="">Mois</option>'+moisOptions(m)+'</select>'
+   +'<select id="'+f.id+'-y" style="flex:1;font-size:11px">'+anneeOptions(y)+'</select></div>'
+   +'<div id="'+f.id+'-lbl" style="font-size:9px;margin-top:3px">'+labelAnciennete(f.ans, f.seuil)+'</div></div>';
+ }).join('');
  })()
  +'</div></div>';
  setTimeout(function(){
  var inpRfr = document.getElementById('fisc-inp-rfr');
  var inpParts = document.getElementById('fisc-inp-parts');
- function majDateAV() { var m=document.getElementById('fisc-av-m').value, y=document.getElementById('fisc-av-y').value; majFiscalDate('dateOuvAV', (y&&m) ? y+'-'+('0'+m).slice(-2)+'-01' : null, !!(y&&m)); }
- function majDatePEA() { var m=document.getElementById('fisc-pea-m').value, y=document.getElementById('fisc-pea-y').value; majFiscalDate('dateOuvPEA', (y&&m) ? y+'-'+('0'+m).slice(-2)+'-01' : null, !!(y&&m)); }
  if (inpRfr) inpRfr.addEventListener('change', function(){ majFiscal('rfr', +this.value); });
  if (inpParts) inpParts.addEventListener('change', function(){ majFiscal('parts', +this.value); });
- ['fisc-av-m','fisc-av-y'].forEach(function(id){ var el=document.getElementById(id); if(el) el.addEventListener('change', majDateAV); });
- ['fisc-pea-m','fisc-pea-y'].forEach(function(id){ var el=document.getElementById(id); if(el) el.addEventListener('change', majDatePEA); });
+ (window._fiscChamps||[]).forEach(function(f){
+  function maj(){
+   var m=document.getElementById(f.id+'-m').value, y=document.getElementById(f.id+'-y').value;
+   if (y&&m) majFiscalDate(f.champ, y+'-'+('0'+m).slice(-2)+'-01', true);
+   else if (!y&&!m) majFiscalDate(f.champ, null, true);
+  }
+  ['-m','-y'].forEach(function(sfx){ var el=document.getElementById(f.id+sfx); if(el) el.addEventListener('change', maj); });
+ });
  }, 50);
 
  var peaPS = peaPV>0 ? peaPV*0.186 : 0;
@@ -3358,24 +3371,28 @@ function renderFiscalite() {
  '<div style="background:rgba(96,165,250,0.08);border:1px solid var(--blue);border-radius:6px;padding:8px;margin-top:8px;font-size:11px;color:var(--blue)">'+
  (useBareme?'✅ Opter pour le barème économise '+fmt2(ctoEco):'✅ Garder la flat tax économise '+fmt2(ctoEco))+'</div>';
 
- var avAbat = avMature ? 9200 : 0; // abattement couple uniquement si > 8 ans
- var avTaxable = Math.max(avGains-avAbat, 0);
- var avIR_flat = avMature ? avTaxable*0.075 : avTaxable*0.128; // 7,5% si mature, sinon 12,8%
- var avIR_tmi = avTaxable*(tmi/100);
+ // Chaque contrat a sa date : > 8 ans = abattement + 7,5 % ; < 8 ans = flat tax 12,8 %
+ var avGainsM = 0, avGainsN = 0;
+ contratsAV.forEach(function(c){ var g = Math.max(avGk[c.k]||0, 0); if (c.mature) avGainsM += g; else avGainsN += g; });
+ var avAbat = contratsAV.some(function(c){ return c.mature; }) ? 9200 : 0;
+ var avTaxableM = Math.max(avGainsM - avAbat, 0);
+ var avTaxable = avTaxableM + avGainsN;
+ var avIR_flat = avTaxableM*0.075 + avGainsN*0.128;
+ var avIR_tmi = avTaxableM*(tmi/100) + avGainsN*0.128;
  var avPS = avTaxable*0.186;
  var avTot_flat = avIR_flat + avPS;
  var avTot_tmi = avIR_tmi + avPS;
  var avOptimal = Math.min(avTot_flat, avTot_tmi);
  var avEco = avGains*(0.075+0.186) - avOptimal;
- var avMsgFisc = avMature
- ? 'AV > 8 ans : IR 7,5% ou TMI '+tmi+'% + PS 18,6% après abattement '+fmt(avAbat)
- : (ansAV === null
- ? '⚠️ Date d\'ouverture non renseignée — calcul par défaut (> 8 ans)'
- : '⚠️ AV < 8 ans : flat tax 12,8% + PS 18,6% — pas d\'abattement');
+ var avMsgFisc = contratsAV.map(function(c){
+ return '<b>'+c.nom+'</b> : '+(c.ans === null
+  ? '⚠️ date d\'ouverture non renseignée (calcul par défaut : > 8 ans)'
+  : (c.mature ? '✅ > 8 ans' : '⚠️ < 8 ans : flat tax 12,8% + PS 18,6%, pas d\'abattement'));
+ }).join('<br>') + (avGainsM > 0 || avMature ? '<br>Contrats > 8 ans : IR 7,5% ou TMI '+tmi+'% + PS 18,6% après abattement '+fmt(avAbat) : '');
  document.getElementById('fisc-av').innerHTML=
  '<div style="font-size:11px;color:var(--muted);margin-bottom:8px">'+avMsgFisc+'</div>'+
  renderFiscRow('Gains totaux', fmt2(avGains), cc(avGains))+
- (avMature ? renderFiscRow('Abattement couple', '- '+fmt(avAbat), 'c-muted') : '')+
+ (avAbat>0 ? renderFiscRow('Abattement couple', '- '+fmt(avAbat), 'c-muted') : '')+
  renderFiscRow('Gains taxables', fmt2(avTaxable), 'c-muted')+
  renderFiscRow('Option 1 : '+(avMature?'taux réduit 7,5%':'flat tax 12,8%')+' + PS', fmt2(avTot_flat), 'c-orange')+
  renderFiscRow('Option 2 : TMI '+tmi+'% + PS', fmt2(avTot_tmi), 'c-orange')+
@@ -3484,26 +3501,6 @@ function majFiscalDate(champ, val, doRerender) {
  if (!DB.fiscal) DB.fiscal = { rfr: 50000, parts: 2.5 };
  DB.fiscal[champ] = val || null;
  save();
- sauvegarderFirebase();
- var today = new Date();
- function anc(dateStr) {
- if (!dateStr) return null;
- var d = new Date(dateStr); if (isNaN(d)) return null;
- return (today - d) / (365.25 * 24 * 3600 * 1000);
- }
- function labelAnc(ans, seuil) {
- if (ans === null) return '<span style="color:var(--dim)">date non renseignée</span>';
- var a=Math.floor(ans), mo=Math.floor((ans-a)*12), ok=ans>=seuil;
- var label=a+' an'+(a>1?'s':'')+(mo>0?' '+mo+' mois':'');
- return ok ? '<span style="color:var(--green)">✅ '+label+' — seuil atteint</span>'
- : '<span style="color:var(--orange)">⏳ '+label+' — seuil dans '+Math.ceil((seuil-ans)*12)+' mois</span>';
- }
- var avDate = DB.fiscal.dateOuvAV || null;
- var peaDate = DB.fiscal.dateOuvPEA || null;
- var elAVlbl = document.getElementById('fisc-av-lbl');
- var elPEAlbl = document.getElementById('fisc-pea-lbl');
- if (elAVlbl) elAVlbl.innerHTML = labelAnc(anc(avDate), 8);
- if (elPEAlbl) elPEAlbl.innerHTML = labelAnc(anc(peaDate), 5);
  if (doRerender) renderFiscalite();
 }
 
@@ -3950,8 +3947,8 @@ function renderTransmission() {
  var nbEnfants = +(document.getElementById('trans-enfants') ? document.getElementById('trans-enfants').value : 0);
  var immoRP = +(document.getElementById('trans-rp') ? document.getElementById('trans-rp').value : 0);
  var donationsFaites = +(document.getElementById('trans-donations-faites') && document.getElementById('trans-donations-faites').value ? document.getElementById('trans-donations-faites').value : (DB.transDonationsFaites || 0));
- var dateSpirit = (document.getElementById('trans-date-spirit') && document.getElementById('trans-date-spirit').value) ? document.getElementById('trans-date-spirit').value : (DB.transDateSpirit || '');
- var dateAvenir = (document.getElementById('trans-date-avenir') && document.getElementById('trans-date-avenir').value) ? document.getElementById('trans-date-avenir').value : (DB.transDateAvenir || '');
+ var dateSpirit = (document.getElementById('trans-date-spirit') && document.getElementById('trans-date-spirit').value) ? document.getElementById('trans-date-spirit').value : (DB.transDateSpirit || (DB.fiscal && (DB.fiscal.dateOuvAV1 || DB.fiscal.dateOuvAV)) || '');
+ var dateAvenir = (document.getElementById('trans-date-avenir') && document.getElementById('trans-date-avenir').value) ? document.getElementById('trans-date-avenir').value : (DB.transDateAvenir || (DB.fiscal && (DB.fiscal.dateOuvAV2 || DB.fiscal.dateOuvAV)) || '');
  if (dateSpirit) DB.transDateSpirit = dateSpirit;
  if (dateAvenir) DB.transDateAvenir = dateAvenir;
  DB.transDonationsFaites = +(document.getElementById('trans-donations-faites') ? document.getElementById('trans-donations-faites').value : 0);
@@ -5459,7 +5456,7 @@ function renderRembs() {
  var h = '<div class="c-muted" style="font-size:11px;margin-bottom:6px">'+p.nom+' — investi '+fmt(p.montant)+'</div>';
  if (!rs.length) h += '<div class="c-muted" style="padding:8px 0">Aucun remboursement</div>';
  else {
-  h += '<table><thead><tr><th>Date</th><th class="r">Capital</th><th class="r">Intérêts nets</th><th></th></tr></thead><tbody>';
+  h += '<table><thead><tr><th>Date</th><th class="r">Capital</th><th class="r">Intérêts bruts</th><th></th></tr></thead><tbody>';
   rs.forEach(function(o){
    h += '<tr><td><input type="date" '+st+' value="'+(o.r.date||'')+'" onchange="majRemb('+o.k+',\'date\',this.value)"></td>'+
    '<td><input type="number" step="0.01" '+st+' value="'+(o.r.cap||0)+'" onchange="majRemb('+o.k+',\'cap\',this.value)"></td>'+
@@ -5469,7 +5466,7 @@ function renderRembs() {
   h += '</tbody></table>';
  }
  var reste = Math.max((p.montant||0)-(p.capRemb||0),0);
- h += '<div style="margin-top:8px;font-size:12px">Total capital remboursé : <b>'+fmt2(p.capRemb||0)+'</b> · Intérêts nets : <b>'+fmt2(p.intPercus||0)+'</b> · Capital restant : <b>'+fmt2(reste)+'</b></div>';
+ h += '<div style="margin-top:8px;font-size:12px">Total capital remboursé : <b>'+fmt2(p.capRemb||0)+'</b> · Intérêts bruts : <b>'+fmt2(p.intPercus||0)+'</b> · Capital restant : <b>'+fmt2(reste)+'</b></div>';
  document.getElementById('rembs-titre').textContent = 'Remboursements — ' + p.nom;
  document.getElementById('rembs-liste').innerHTML = h;
 }
@@ -5749,6 +5746,32 @@ function validerParametres() {
  majVisibiliteOnglets();
  try { renderStrategie(); renderInvest(); } catch(e) {}
  toast('Parametres enregistres !');
+ if (_premier) {
+  DB.fiscalFait = false;
+  save(); sauvegarderFirebase();
+  goTo('fiscalite');
+  try { renderFiscalite(); } catch(e) {}
+ }
+}
+function bannerFisc() {
+ if (DB.fiscalFait !== false) return '';
+ return '<div style="background:rgba(139,92,246,.12);border:1px solid var(--purple);border-radius:8px;padding:12px;margin-bottom:12px">'
+  +'<div style="font-weight:700;margin-bottom:4px">👋 Étape 2 : votre situation fiscale</div>'
+  +'<div style="font-size:12px;margin-bottom:8px">Renseignez votre revenu fiscal de référence, votre nombre de parts et les dates d\'ouverture de votre assurance-vie et de votre PEA. L\'outil en déduit ce qui est retenu sur chaque enveloppe.</div>'
+  +'<button class="btn btn-green btn-sm" onclick="terminerFiscalite()">✅ J\'ai terminé</button></div>';
+}
+function terminerFiscalite() {
+ var f = DB.fiscal || {};
+ if (!(+f.rfr > 0) || !(+f.parts > 0)) { toast('Renseignez le revenu fiscal et le nombre de parts', 'var(--orange)'); return; }
+ var d1 = f.dateOuvAV1 !== undefined ? f.dateOuvAV1 : f.dateOuvAV, d2 = f.dateOuvAV2 !== undefined ? f.dateOuvAV2 : f.dateOuvAV;
+ var manque = [];
+ if (envActive('av1') && !d1) manque.push(nomContrat1());
+ if (envActive('av2') && !d2) manque.push(nomContrat2());
+ if (manque.length) { toast('Renseignez la date d\'ouverture : ' + manque.join(', '), 'var(--orange)'); return; }
+ DB.fiscalFait = true;
+ save(); sauvegarderFirebase();
+ toast('✅ Configuration terminée');
+ goTo('dashboard');
 }
 function donneesExistantes() {
  var av = DB.av || {};
@@ -5758,7 +5781,11 @@ function donneesExistantes() {
 }
 function verifierPremierLancement() {
  if (!cloudCharge) return;
- if (DB.parametresFaits === true) return;
+ if (DB.parametresFaits === true) {
+  if (DB.fiscalFait === undefined) { DB.fiscalFait = true; save(); sauvegarderFirebase(); } // utilisateur existant
+  else if (DB.fiscalFait === false) { goTo('fiscalite'); try { renderFiscalite(); } catch(e) {} }
+  return;
+ }
  if (donneesExistantes()) { DB.parametresFaits = true; save(); sauvegarderFirebase(); return; } // utilisateur existant : pas de blocage
  ouvrirParametres();
 }
