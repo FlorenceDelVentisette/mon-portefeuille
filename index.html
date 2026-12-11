@@ -906,6 +906,7 @@ function validerImport() {
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
+ if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -930,6 +931,7 @@ function validerImport() {
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
+ if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -1024,6 +1026,7 @@ function chargerFirebase() {
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
+ if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -1048,6 +1051,7 @@ function chargerFirebase() {
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
+ if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -1202,7 +1206,7 @@ var DB = {
  { label:'Trade Republic', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Livret A', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'La Première Brique', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
- { label:'Assurance vie 37', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
+ { label:'Assurances Vies', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  { label:'Andrea', vals:[0,0,0,0,0,0,0,0,0,0,0,0] },
  ],
  },
@@ -2929,9 +2933,52 @@ var ETF_ZONES_CIBLES = {
  'Non classé':      0
 };
 
+// « Assurance vie 37 » devient « Assurances Vies » (les 2 contrats) : renomme la ligne et ses mémoires d'import
+function migrerLabelAV() {
+ var B = DB && DB.budget; if (!B || !B.investissements) return false;
+ var change = false, ANC = 'Assurance vie 37', NOUV = 'Assurances Vies';
+ B.investissements.forEach(function(l){
+  if (l.label !== ANC) return;
+  l.label = NOUV; change = true;
+  if (DB.boursoRegles) Object.keys(DB.boursoRegles).forEach(function(k){ if (DB.boursoRegles[k] === 'investissements|' + ANC) DB.boursoRegles[k] = 'investissements|' + NOUV; });
+  if (DB.boursoCasesReel) Object.keys(DB.boursoCasesReel).forEach(function(k){
+   var pre = 'investissements|' + ANC + '|';
+   if (k.indexOf(pre) === 0) { DB.boursoCasesReel['investissements|' + NOUV + '|' + k.substring(pre.length)] = true; delete DB.boursoCasesReel[k]; }
+  });
+ });
+ if (change) { save(); }
+ return change;
+}
+// Montants prévus des lignes d'investissement du budget, repris de l'onglet Invest (mois en cours et suivants).
+// On ne touche ni aux cases cochées, ni aux cases déjà alimentées par un import, ni aux montants saisis à la main.
+function prefillBudgetInvest(m, montants) {
+ var B = DB.budget; if (!B || !B.investissements) return;
+ var now = new Date(), annee = now.getFullYear(), moisCourant = now.getMonth(), change = false;
+ if (!DB.budgetAuto) DB.budgetAuto = {};
+ function idx(re) { var r = -1; B.investissements.forEach(function(l, i){ if (r < 0 && re.test(l.label || '')) r = i; }); return r; }
+ function poser(li, mois, val) {
+  if (li < 0 || mois < moisCourant) return;
+  var l = B.investissements[li], cle = 'investissements|' + l.label + '|' + annee + '|' + mois;
+  var pt = B.pointage && B.pointage.investissements && B.pointage.investissements[li] && B.pointage.investissements[li][mois];
+  if (pt || (DB.boursoCasesReel && DB.boursoCasesReel[cle])) return;
+  var actuel = +(l.vals[mois] || 0);
+  if (actuel !== 0 && DB.budgetAuto[cle] !== actuel) return;
+  val = Math.round(val || 0);
+  if (actuel !== val) { l.vals[mois] = val; change = true; }
+  if (DB.budgetAuto[cle] !== val) { DB.budgetAuto[cle] = val; change = true; }
+ }
+ poser(idx(/trade\s*republic/i), m, montants.tr);
+ poser(idx(/livret/i), m, montants.la);
+ poser(idx(/brique/i), m, montants.brique);
+ poser(idx(/assurances?\s*vies?/i), m, montants.av);
+ var iAndrea = idx(/andrea/i);
+ for (var mm = moisCourant; mm < 12; mm++) poser(iAndrea, mm, 100);
+ if (change) save();
+}
 function renderInvest() {
  var m = parseInt(document.getElementById('invest-mois').value);
  document.getElementById('invest-mois').value = m;
+ migrerLabelAV();
 
  var CA = DB.budget.revenus.reduce(function(s,l){ return s+(l.vals[m]||0); }, 0);
 
@@ -3324,6 +3371,11 @@ function renderInvest() {
  blocs.push({ nom:labelCrowd(), couleur:'var(--green)', total:mCrowd, lignes:[
  { label:'Crowdfunding immobilier', mt:mCrowd, note:'' }
  ]});
+
+ // Budget : les lignes d'investissement reprennent les montants de ce mois
+ try {
+  prefillBudgetInvest(m, { tr: mPEA + mCTO, la: (typeof versementLivretA === 'number' ? versementLivretA : 0), brique: mCrowd, av: (mAVFlo + bonusSecuAV1Actif) + (mAVKarine + bonusSecuAV2Total) });
+ } catch (e) { console.error(e); }
 
  var grandTotal = 0;
  blocs.forEach(function(b){
@@ -4722,6 +4774,7 @@ var BUDGET_SECTIONS = [
 
 function renderBudget() {
  migrerBudgetVariables();
+ migrerLabelAV();
  var tabsHTML='';
  MOIS.forEach(function(m,i){
  tabsHTML+='<button class="mois-tab'+(i===moisBudget?' active':'')+'" onclick="moisBudget='+i+';renderBudget()">'+m.substring(0,3)+'.</button>';
@@ -5023,7 +5076,9 @@ function boursoValider() {
   var ancienneCle = c.sec + '|' + c.label + '|' + c.mois; // clés sans année (versions précédentes)
   var dejaReel = !!(DB.boursoCasesReel[cleReel] || (c.annee === 2026 && DB.boursoCasesReel[ancienneCle]));
   var dejaPointee = !!(pt[c.sec] && pt[c.sec][c.li] && pt[c.sec][c.li][c.mois]);
-  var prevue = !dejaPointee && !dejaReel && existant > 0 && c.delta > 0;
+  // Variables, loisirs et « Impôts » : plusieurs opérations possibles dans le mois → on additionne toujours, sans cocher
+  var toujoursAjouter = (c.sec === 'variables' || c.sec === 'loisirs' || /imp[oô]ts/i.test(c.label || ''));
+  var prevue = !toujoursAjouter && !dejaPointee && !dejaReel && existant > 0 && c.delta > 0;
   if (prevue && Math.abs(existant - c.delta) < 0.005) {
    if (BOURSO_SECTIONS_COCHABLES.indexOf(c.sec) >= 0) {
     if (!pt[c.sec]) pt[c.sec] = {};
@@ -5033,9 +5088,22 @@ function boursoValider() {
    } // sections variables / loisirs / investissements : montant identique, rien à changer, jamais coché
   } else if (prevue) {
    ligne.vals[c.mois] = +c.delta.toFixed(2);
-   recap.push({ label: c.label, mois: c.mois, prevu: existant, reel: c.delta });
+   var cocheeDiff = BOURSO_SECTIONS_COCHABLES.indexOf(c.sec) >= 0;
+   if (cocheeDiff) {
+    if (!pt[c.sec]) pt[c.sec] = {};
+    if (!pt[c.sec][c.li]) pt[c.sec][c.li] = {};
+    pt[c.sec][c.li][c.mois] = true;
+    nbCochees++;
+   }
+   recap.push({ label: c.label, mois: c.mois, prevu: existant, reel: c.delta, coche: cocheeDiff });
   } else {
    ligne.vals[c.mois] = +(existant + c.delta).toFixed(2);
+   // Investissements : dès que le virement passe sur le compte, la case est cochée (montant différent chaque mois)
+   if (c.sec === 'investissements' && !toujoursAjouter) {
+    if (!pt[c.sec]) pt[c.sec] = {};
+    if (!pt[c.sec][c.li]) pt[c.sec][c.li] = {};
+    if (!pt[c.sec][c.li][c.mois]) { pt[c.sec][c.li][c.mois] = true; nbCochees++; }
+   }
   }
   DB.boursoCasesReel[cleReel] = true;
   mois[c.mois] = true;
@@ -5053,11 +5121,11 @@ function boursoValider() {
  if (!recap.length) { fermerModal('modal-bourso'); toast(msg, 'var(--green)'); return; }
  // Récapitulatif : montants différents du prévu (non cochés)
  var h = '<h3>✅ Import terminé</h3><div class="c-muted" style="font-size:11px;margin-bottom:10px">' + boursoEsc(msg) + '.<br>' +
-  'Ces ' + recap.length + ' case(s) avaient un montant prévu <b>différent du réel</b> : le réel l\'a remplacé et la case n\'est <b>pas cochée</b>.</div>' +
+  'Ces ' + recap.length + ' case(s) avaient un montant prévu <b>différent du réel</b> : le réel l\'a remplacé. Les cases marquées ✓ sont cochées ; les autres (dépenses variables, loisirs) ne le sont pas.</div>' +
   '<table style="width:100%;font-size:11px"><thead><tr><th>Ligne</th><th>Mois</th><th class="r">Prévu</th><th class="r">Réel</th><th class="r">Écart</th></tr></thead><tbody>';
  recap.forEach(function(r) {
   var e = r.reel - r.prevu;
-  h += '<tr><td>' + boursoEsc(r.label) + '</td><td>' + MOIS[r.mois].substring(0,3) + '.</td><td class="r">' + fmt2(r.prevu) + '</td><td class="r">' + fmt2(r.reel) + '</td><td class="r ' + (e > 0 ? 'c-orange' : 'c-green') + '">' + (e > 0 ? '+' : '') + fmt2(e) + '</td></tr>';
+  h += '<tr><td>' + boursoEsc(r.label) + (r.coche ? ' ✓' : '') + '</td><td>' + MOIS[r.mois].substring(0,3) + '.</td><td class="r">' + fmt2(r.prevu) + '</td><td class="r">' + fmt2(r.reel) + '</td><td class="r ' + (e > 0 ? 'c-orange' : 'c-green') + '">' + (e > 0 ? '+' : '') + fmt2(e) + '</td></tr>';
  });
  h += '</tbody></table><div class="modal-btns" style="margin-top:12px"><button class="btn btn-green" onclick="fermerModal(\'modal-bourso\')">Fermer</button></div>';
  document.getElementById('modal-bourso-c').innerHTML = h;
@@ -5089,7 +5157,7 @@ function migrerBudgetVariables() {
  return true;
 }
 // Seules les charges fixes, emprunts et abonnements sont cochés par l'import (dépenses récurrentes au même montant).
-var BOURSO_SECTIONS_COCHABLES = ['charges', 'emprunts', 'abonnements'];
+var BOURSO_SECTIONS_COCHABLES = ['charges', 'emprunts', 'abonnements', 'investissements'];
 
 // Moyenne mensuelle d'un groupe de sections du budget (ex. dépenses pour la cible « 3× dépenses »).
 // Moyenne sur les mois TERMINÉS qui contiennent des montants ; à défaut, sur le mois en cours.
