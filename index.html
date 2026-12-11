@@ -627,6 +627,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <option value="dividende">Dividendes SCPI → Fond euros</option>
  <option value="dividende-fonds">Intérêts du fonds euros</option>
  <option value="dividende-parts">Dividendes ETF → Parts</option>
+ <option value="rachat">Rachat (retrait d'argent)</option>
  </select>
  </div>
 
@@ -1373,7 +1374,7 @@ function renderDashboard() {
  var montant = (+(t.parts||1)) * (+(t.prix||0));
  var frais = +(t.frais||0);
  if (t.type === 'achat') avParAn[yr].apports += montant + frais;
- else if (t.type === 'vente') avParAn[yr].apports -= montant;
+ else if (t.type === 'vente' || t.type === 'rachat') avParAn[yr].apports -= montant;
  });
  if (!Object.keys(avParAn).length) {
  ['avenir2','spirit2'].forEach(function(k){
@@ -1595,14 +1596,14 @@ function majTransAV(idx, champ, val) {
   if (ligne.type === 'fonds') {
    // fonds euros : le montant est dans « prix »
    var d = nPrix - oPrix;
-   if (t.type === 'vente') d = -d;
+   if (t.type === 'vente' || t.type === 'rachat') d = -d;
    ligne.prixActuel = Math.round(((ligne.prixActuel||0) + d)*100)/100;
    ligne.pru = ligne.prixActuel; ligne.parts = 1;
   } else if (t.type === 'achat') {
    var cout = ligne.parts * ligne.pru + (nParts*nPrix - oParts*oPrix);
    ligne.parts = Math.round((ligne.parts + nParts - oParts)*100000)/100000;
    ligne.pru = ligne.parts > 0 ? cout / ligne.parts : ligne.pru;
-  } else if (t.type === 'vente') {
+  } else if (t.type === 'vente' || t.type === 'rachat') {
    ligne.parts = Math.round((ligne.parts + oParts - nParts)*100000)/100000;
   } else if (t.type === 'dividende' && oParts > 0) {
    ligne.parts = Math.round((ligne.parts + nParts - oParts)*100000)/100000;
@@ -1621,7 +1622,7 @@ function recalculerFondsEuros() {
  (DB.av.transactions||[]).forEach(function(t){
  if (t.contrat !== k || t.nom !== l.nom) return;
  if (t.type === 'achat') total += +(t.prix||0);
- else if (t.type === 'vente') total -= +(t.prix||0);
+ else if (t.type === 'vente' || t.type === 'rachat') total -= +(t.prix||0);
  else if (t.type === 'dividende') total += +(t.prix||0);
  });
  if (total > 0) { l.prixActuel = total; l.pru = total; l.parts = 1; }
@@ -1667,6 +1668,9 @@ if (t) {
  }
  } else if (t.type === 'vente') {
  ligne.parts += +(t.parts||0);
+ } else if (t.type === 'rachat') {
+ if (ligne.type === 'fonds') { ligne.prixActuel = (ligne.prixActuel||0) + +(t.prix||0); ligne.pru = ligne.prixActuel; }
+ else { ligne.parts += +(t.parts||0); }
  }
  }
 }
@@ -5239,7 +5243,7 @@ function majModalAV() {
  var action = document.getElementById('mav-action').value;
  var contrat = document.getElementById('mav-contrat').value;
  document.getElementById('mav-bloc-nouveau').style.display = action === 'achat' ? '' : 'none';
- document.getElementById('mav-bloc-existant').style.display = (action === 'ajout' || action === 'prix' || action === 'dividende' || action === 'dividende-fonds' || action === 'dividende-parts') ? '' : 'none';
+ document.getElementById('mav-bloc-existant').style.display = (action === 'ajout' || action === 'prix' || action === 'dividende' || action === 'dividende-fonds' || action === 'dividende-parts' || action === 'rachat') ? '' : 'none';
  document.getElementById('mav-bloc-dividende').style.display = (action === 'dividende' || action === 'dividende-fonds') ? '' : 'none';
  if (action === 'dividende' || action === 'dividende-fonds') {
  var fondSel = document.getElementById('mav-fond-dest');
@@ -5248,10 +5252,10 @@ function majModalAV() {
  var o = document.createElement('option'); o.value = l.nom; o.textContent = l.nom; fondSel.appendChild(o);
  });
  }
- document.getElementById('mav-bloc-parts-supp').style.display= (action === 'ajout' || action === 'dividende-parts') ? '' : 'none';
- document.getElementById('mav-bloc-prix-supp').style.display = (action === 'ajout' || action === 'prix' || action === 'dividende-parts') ? '' : 'none';
+ document.getElementById('mav-bloc-parts-supp').style.display= (action === 'ajout' || action === 'dividende-parts' || action === 'rachat') ? '' : 'none';
+ document.getElementById('mav-bloc-prix-supp').style.display = (action === 'ajout' || action === 'prix' || action === 'dividende-parts' || action === 'rachat') ? '' : 'none';
  document.getElementById('mav-total-bloc').style.display = (action === 'achat' || action === 'ajout') ? '' : 'none';
- document.getElementById('mav-label-prix').textContent = action === 'prix' ? 'Nouveau prix actuel (€)' : 'Prix unitaire (€)';
+ document.getElementById('mav-label-prix').textContent = action === 'prix' ? 'Nouveau prix actuel (€)' : (action === 'rachat' ? 'Prix par part (€) — pour un fonds euros : montant retiré (€)' : 'Prix unitaire (€)');
 
  var sel = document.getElementById('mav-support-existant');
  sel.innerHTML = '';
@@ -5315,6 +5319,31 @@ parts = +(document.getElementById('mav-parts') ? document.getElementById('mav-pa
 prix = +(document.getElementById('mav-prix-unit') ? document.getElementById('mav-prix-unit').value : 0);
 }
 if (!nom) { toast('Saisis le nom !', 'var(--red)'); return; }
+if (action === 'rachat') {
+ var ligneR = DB.av[contrat].find(function(l){ return l.nom === nom; });
+ if (!ligneR) { toast('Support introuvable', 'var(--red)'); return; }
+ var dateR = document.getElementById('mav-date-supp') ? document.getElementById('mav-date-supp').value : new Date().toISOString().split('T')[0];
+ var partsR = +(document.getElementById('mav-parts-supp') ? document.getElementById('mav-parts-supp').value : 0);
+ var prixR = +(document.getElementById('mav-prix-supp') ? document.getElementById('mav-prix-supp').value : 0);
+ if (ligneR.type === 'fonds') {
+  if (!prixR || prixR <= 0) { toast('Saisis le montant retiré !', 'var(--red)'); return; }
+  if (prixR > (ligneR.prixActuel||0) + 0.005) { toast('Montant supérieur au fonds euros ('+fmt2(ligneR.prixActuel||0)+')', 'var(--red)'); return; }
+  ligneR.prixActuel = Math.round(((ligneR.prixActuel||0) - prixR)*100)/100;
+  ligneR.pru = ligneR.prixActuel; ligneR.parts = 1;
+  partsR = 0;
+ } else {
+  if (!partsR || partsR <= 0) { toast('Saisis le nombre de parts !', 'var(--red)'); return; }
+  if (partsR > ligneR.parts + 0.00001) { toast('Plus de parts que détenues ('+fmtN(ligneR.parts,4)+')', 'var(--red)'); return; }
+  if (!prixR) prixR = ligneR.prixActuel || ligneR.pru || 0;
+  ligneR.parts = Math.round((ligneR.parts - partsR)*100000)/100000;
+ }
+ purgerLigneVide(contrat, ligneR);
+ DB.av.transactions = DB.av.transactions || [];
+ DB.av.transactions.push({ type:'rachat', contrat:contrat, nom:nom, parts:partsR, prix:prixR, frais:0, date:dateR });
+ save(); fermerModal('modal-av'); renderAV();
+ toast('Rachat enregistré : ' + fmt2((partsR||1)*prixR));
+ return;
+}
 if (action === 'prix') {
  var ligne = DB.av[contrat].find(function(l){ return l.nom === nom; });
  if (ligne) {
@@ -6037,7 +6066,7 @@ chargerSim();
     (DB.av.transactions||[]).forEach(function(t){
       var montant = (+(t.parts||1)) * (+(t.prix||0));
       if (t.type === 'achat') avApports += montant + (+(t.frais||0));
-      else if (t.type === 'vente') avApports -= montant;
+      else if (t.type === 'vente' || t.type === 'rachat') avApports -= montant;
     });
     if (avVal > 0 || avApports > 0) {
       var prevAV = DB.annuel.av.filter(function(r){ return String(r.annee) < anneeAFiger; });
@@ -6107,7 +6136,7 @@ function figerManuellement() {
   if (!dejaSauvegarde('av')) {
     var avVal=0, avInv=0;
     ['avenir2','spirit2'].forEach(function(k){ DB.av[k].forEach(function(l){ var c=calcAV(l); avVal+=c.val; }); });
-    (DB.av.transactions||[]).forEach(function(t){ var m=(+(t.parts||1))*(+(t.prix||0)); if(t.type==='achat') avInv+=m+(+(t.frais||0)); else if(t.type==='vente') avInv-=m; });
+    (DB.av.transactions||[]).forEach(function(t){ var m=(+(t.parts||1))*(+(t.prix||0)); if(t.type==='achat') avInv+=m+(+(t.frais||0)); else if(t.type==='vente'||t.type==='rachat') avInv-=m; });
     if (avVal>0||avInv>0){ DB.annuel.av.push({annee:annee,situation:prevEncours('av'),apports:avInv,encours:avVal}); DB.annuel.av.sort(function(a,b){return a.annee-b.annee;}); msgs.push('AV'); }
   }
 
