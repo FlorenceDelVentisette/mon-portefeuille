@@ -319,6 +319,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  </div>
  </div>
  </div>
+ <div id="rep-note" class="c-muted" style="font-size:10px;margin:-4px 0 12px"></div>
  <div class="panel">
  <div class="panel-title">📊 Détail par ETF</div>
  <div class="tbl-wrap" id="rep-detail"></div>
@@ -687,6 +688,22 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  </div>
 </div>
 
+<!-- Modal composition d'un actif -->
+<div class="modal-bg" id="modal-compo">
+ <div class="modal" style="max-width:520px;width:95%">
+ <h3 id="compo-titre">Composition de l'actif</h3>
+ <div class="c-muted" style="font-size:11px;margin-bottom:8px">Indiquez où l'actif est investi. Chaque liste doit faire 100 %.</div>
+ <div style="font-size:12px;font-weight:600;margin:6px 0 4px">🌍 Pays / zones</div>
+ <div id="compo-pays"></div>
+ <button class="btn btn-ghost btn-sm" onclick="ajouterLigneCompo('pays')">+ Ajouter un pays</button>
+ <div style="font-size:12px;font-weight:600;margin:12px 0 4px">🏭 Secteurs</div>
+ <div id="compo-secteurs"></div>
+ <button class="btn btn-ghost btn-sm" onclick="ajouterLigneCompo('secteurs')">+ Ajouter un secteur</button>
+ <div id="compo-total" class="c-muted" style="font-size:11px;margin-top:8px"></div>
+ <div class="modal-btns"><button class="btn btn-ghost" onclick="fermerCompo()">Plus tard</button><button class="btn btn-green" onclick="validerCompo()">Enregistrer</button></div>
+ </div>
+</div>
+
 <!-- Modal rendements mensuels PE -->
 <div class="modal-bg" id="modal-pemois">
  <div class="modal" style="max-width:480px;width:95%">
@@ -887,6 +904,8 @@ function validerImport() {
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
+ if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -909,6 +928,8 @@ function validerImport() {
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
+ if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -1001,6 +1022,8 @@ function chargerFirebase() {
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
+ if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
  if (parsed.dateNaissance2 !== undefined) DB.dateNaissance2 = parsed.dateNaissance2;
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
@@ -1023,6 +1046,8 @@ function chargerFirebase() {
  if (parsed.parametresFaits !== undefined) DB.parametresFaits = parsed.parametresFaits;
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
+ if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
@@ -2013,16 +2038,112 @@ function renderPieChart(svgId, data, total) {
  svg.innerHTML = html;
 }
 
+function compoPerso(nom) { return (DB.compositions && DB.compositions[nom]) || null; }
+var _compoFile = [], _compoNom = '', _compoType = '', _compoRows = { pays:[], secteurs:[] };
+// Après l'ajout d'actifs : propose de renseigner la composition de ceux qui ne sont pas connus
+function verifierCompos(noms) {
+ if (!DB.compoDemandee) DB.compoDemandee = {};
+ (noms||[]).forEach(function(n){
+  if (!n || DB.compoDemandee[n] || compoPerso(n) || ETF_DATA[n] || SCPI_GEO[n]) return;
+  var type = compoTypeActif(n);
+  if (type === 'fonds') return;
+  if (type === 'etf' && devinerRepartition(n).secteurs && !devinerRepartition(n).secteurs['Diversifié']) return;
+  if (!_compoFile.some(function(x){ return x.nom === n; })) _compoFile.push({ nom:n, type:type });
+ });
+ setTimeout(compoSuivant, 300);
+}
+function compoTypeActif(nom) {
+ var t = 'etf';
+ ['avenir2','spirit2'].forEach(function(k){ (DB.av[k]||[]).forEach(function(l){ if (l.nom === nom) t = l.type; }); });
+ if ((DB.pe||[]).some(function(a){ return a.nom === nom; })) t = 'pe';
+ if (/scpi/i.test(nom)) t = 'scpi';
+ return t;
+}
+function compoSuivant() {
+ var m = document.getElementById('modal-compo');
+ if (!m || m.classList.contains('show') || !_compoFile.length) return;
+ var x = _compoFile.shift();
+ ouvrirCompo(x.nom, x.type);
+}
+function ouvrirCompo(nom, type) {
+ _compoNom = nom; _compoType = type || compoTypeActif(nom);
+ var base = compoPerso(nom) || ETF_DATA[nom] || null;
+ if (!base && _compoType === 'scpi') base = { pays: SCPI_GEO[nom] || { 'France':100 }, secteurs:{ 'Immobilier':100 } };
+ if (!base && _compoType === 'pe') base = { pays:{}, secteurs:{ 'Private Equity':100 } };
+ if (!base && _compoType === 'etf') { var g = devinerRepartition(nom); if (g.secteurs && !g.secteurs['Diversifié']) base = g; }
+ base = base || { pays:{}, secteurs:{} };
+ _compoRows = { pays: Object.keys(base.pays).map(function(k){ return [k, base.pays[k]]; }), secteurs: Object.keys(base.secteurs).map(function(k){ return [k, base.secteurs[k]]; }) };
+ if (!_compoRows.pays.length) _compoRows.pays.push(['','']);
+ if (!_compoRows.secteurs.length) _compoRows.secteurs.push(['','']);
+ document.getElementById('compo-titre').textContent = 'Composition — ' + nom;
+ renderCompo();
+ ouvrirModal('modal-compo');
+}
+function renderCompo() {
+ ['pays','secteurs'].forEach(function(cat){
+  var h = '';
+  _compoRows[cat].forEach(function(r, i){
+   h += '<div style="display:flex;gap:6px;margin-bottom:4px;align-items:center">'+
+   '<input type="text" class="inp-sm" style="flex:1" placeholder="'+(cat==='pays'?'Pays ou zone':'Secteur')+'" value="'+String(r[0]).replace(/"/g,'&quot;')+'" oninput="_compoRows.'+cat+'['+i+'][0]=this.value">'+
+   '<input type="number" class="inp-sm" style="width:80px" step="0.1" placeholder="%" value="'+r[1]+'" oninput="_compoRows.'+cat+'['+i+'][1]=this.value;majTotalCompo()">'+
+   '<button class="btn btn-red btn-sm" onclick="supprimerLigneCompo(\''+cat+'\','+i+')">✕</button></div>';
+  });
+  document.getElementById('compo-'+cat).innerHTML = h;
+ });
+ majTotalCompo();
+}
+function ajouterLigneCompo(cat) { _compoRows[cat].push(['','']); renderCompo(); }
+function supprimerLigneCompo(cat, i) { _compoRows[cat].splice(i,1); renderCompo(); }
+function majTotalCompo() {
+ var tp = _compoRows.pays.reduce(function(s,r){ return s+(+r[1]||0); },0), ts = _compoRows.secteurs.reduce(function(s,r){ return s+(+r[1]||0); },0);
+ document.getElementById('compo-total').textContent = 'Total pays : ' + tp.toFixed(1) + ' % · Total secteurs : ' + ts.toFixed(1) + ' %';
+}
+function validerCompo() {
+ var res = {};
+ for (var c = 0; c < 2; c++) {
+  var cat = c ? 'secteurs' : 'pays', obj = {}, tot = 0;
+  _compoRows[cat].forEach(function(r){ var n = String(r[0]).trim(), v = +r[1]; if (n && v > 0) { obj[n] = (obj[n]||0) + v; tot += v; } });
+  if (!Object.keys(obj).length || Math.abs(tot - 100) > 0.5) { toast('La liste « ' + (c?'secteurs':'pays') + ' » doit faire 100 % (actuellement ' + tot.toFixed(1) + ' %)', 'var(--red)'); return; }
+  res[cat] = obj;
+ }
+ if (!DB.compositions) DB.compositions = {};
+ DB.compositions[_compoNom] = res;
+ if (!DB.compoDemandee) DB.compoDemandee = {};
+ DB.compoDemandee[_compoNom] = true;
+ save(); sauvegarderFirebase(); fermerModal('modal-compo');
+ try { renderRepartition(); } catch(e) {}
+ toast('✅ Composition enregistrée : ' + _compoNom);
+ setTimeout(compoSuivant, 300);
+}
+function fermerCompo() {
+ if (!DB.compoDemandee) DB.compoDemandee = {};
+ DB.compoDemandee[_compoNom] = true; save();
+ fermerModal('modal-compo'); setTimeout(compoSuivant, 300);
+}
+var SCPI_GEO = {
+ 'Iroko Zen': { 'France':27, 'Royaume-Uni':27, 'Irlande':16, 'Pays-Bas':10, 'Belgique':8, 'Espagne':7, 'Autres':5 },
+ 'Primovie': { 'France':70, 'Allemagne':15, 'Europe':15 },
+ 'Novapierre': { 'France':100 }
+};
 function renderRepartition() {
  var pos = calcPositions();
- var pays={}, secteurs={}, totalVal=0;
+ var pays={}, secteurs={}, totalVal=0, repDefaut=[];
 
  Object.values(pos).forEach(function(p){
  if(p.qte<=0) return;
  var val = p.sommeLive || 0;
  totalVal += val;
- var etfData = ETF_DATA[p.nom];
- if(!etfData) return;
+ if(!val) return;
+ var etfData = compoPerso(p.nom) || ETF_DATA[p.nom];
+ if(!etfData && (SCPI_GEO[p.nom] || /scpi/i.test(p.nom||''))) {
+  var g0 = SCPI_GEO[p.nom] || { 'France':100 };
+  etfData = { pays:g0, secteurs:{ 'Immobilier':100 } };
+  if (!SCPI_GEO[p.nom]) repDefaut.push({ nom:p.nom, txt:p.nom + ' (pays : France par défaut)', btn:true });
+ }
+ if(!etfData) {
+  etfData = devinerRepartition(p.nom);
+  if (etfData.secteurs && etfData.secteurs['Diversifié']) repDefaut.push({ nom:p.nom, txt:p.nom + ' (classé Monde / Diversifié)', btn:true });
+ }
  Object.keys(etfData.pays).forEach(function(k){
  pays[k] = (pays[k]||0) + val * (etfData.pays[k]/100);
  });
@@ -2036,15 +2157,16 @@ function renderRepartition() {
 var c = calcAV(l); var val = c.val || 0; if (!val) return;
 totalVal += val;
 if (l.type === 'scpi') {
- var scpiGeo = {
- 'Iroko Zen': { 'France':27, 'Royaume-Uni':27, 'Irlande':16, 'Pays-Bas':10, 'Belgique':8, 'Espagne':7, 'Autres':5 },
- 'Primovie': { 'France':70, 'Allemagne':15, 'Europe':15 },
- 'Novapierre': { 'France':100 }
- };
- var geo = scpiGeo[l.nom] || { 'France':100 };
+ var cp = compoPerso(l.nom);
+ if (cp) {
+  Object.keys(cp.pays).forEach(function(p){ pays[p] = (pays[p]||0) + val * (cp.pays[p]/100); });
+  Object.keys(cp.secteurs).forEach(function(s){ secteurs[s] = (secteurs[s]||0) + val * (cp.secteurs[s]/100); });
+  return;
+ }
+ var geo = SCPI_GEO[l.nom] || { 'France':100 };
+ if (!SCPI_GEO[l.nom]) repDefaut.push({ nom:l.nom, txt:l.nom + ' (pays : France par défaut)', btn:true });
  Object.keys(geo).forEach(function(p){ pays[p] = (pays[p]||0) + val * (geo[p]/100); });
- // SCPI = Immobilier, mais c'est une classe d'actif, pas un secteur économique ETF
- // On ne l'ajoute PAS à secteurs (qui ne contient que des secteurs économiques)
+ secteurs['Immobilier'] = (secteurs['Immobilier']||0) + val;
  return;
 }
 if (l.type === 'fonds') {
@@ -2052,12 +2174,32 @@ if (l.type === 'fonds') {
  return;
 }
 if (l.type !== 'etf') return;
-var etfData = ETF_DATA[l.nom] || devinerRepartition(l.nom);
+var etfData = compoPerso(l.nom) || ETF_DATA[l.nom] || devinerRepartition(l.nom);
+if (!compoPerso(l.nom) && !ETF_DATA[l.nom] && etfData.secteurs && etfData.secteurs['Diversifié']) repDefaut.push({ nom:l.nom, txt:l.nom + ' (classé Monde / Diversifié)', btn:true });
 Object.keys(etfData.pays).forEach(function(p){ pays[p] = (pays[p]||0) + val * (etfData.pays[p]/100); });
 Object.keys(etfData.secteurs).forEach(function(s){ secteurs[s] = (secteurs[s]||0) + val * (etfData.secteurs[s]/100); });
 });
 });
-function renderMapSection(data, containerId, color, totalOverride) {
+// Crowdfunding : immobilier (pays supposé : France). Private Equity : secteur propre, pays non précisé.
+ var crowdRep = 0, peRep = 0;
+ (DB.crowd||[]).forEach(function(c){ crowdRep += Math.max(c.montant-(c.capRemb||0),0); });
+ var peDef = {};
+ (DB.pe||[]).forEach(function(a){
+  var v = a.parts*a.prixActuel; if (!v) return; peRep += v;
+  var cp = compoPerso(a.nom);
+  if (cp) {
+   Object.keys(cp.pays).forEach(function(k){ pays[k] = (pays[k]||0) + v * (cp.pays[k]/100); });
+   Object.keys(cp.secteurs).forEach(function(k){ secteurs[k] = (secteurs[k]||0) + v * (cp.secteurs[k]/100); });
+   peRep -= v;
+  } else { peDef[a.nom] = true; pays['Non précisé'] = (pays['Non précisé']||0) + v; secteurs['Private Equity'] = (secteurs['Private Equity']||0) + v; }
+ });
+ Object.keys(peDef).forEach(function(n){ repDefaut.push({ nom:n, txt:n + ' (Private Equity, pays non précisé)', btn:true }); });
+ if (crowdRep > 0) { totalVal += crowdRep; pays['France'] = (pays['France']||0) + crowdRep; secteurs['Immobilier'] = (secteurs['Immobilier']||0) + crowdRep; }
+ totalVal += (DB.pe||[]).reduce(function(s,a){ return s + a.parts*a.prixActuel; }, 0);
+ var repNote = document.getElementById('rep-note');
+ window._repDef = repDefaut.filter(function(x,i,t){ return t.findIndex(function(y){ return y.nom === x.nom; }) === i; });
+ if (repNote) repNote.innerHTML = (window._repDef.length ? 'Classés par défaut : ' + window._repDef.map(function(x,i){ return x.txt + ' <button class="btn btn-ghost btn-sm" style="padding:0 6px;font-size:10px" onclick="ouvrirCompo(window._repDef['+i+'].nom)">Renseigner</button>'; }).join(' · ') + '. ' : '') + 'Crowdfunding : France, immobilier. Exclus : fonds euros et Livret A.';
+ function renderMapSection(data, containerId, color, totalOverride) {
  var sorted=Object.keys(data).sort(function(a,b){return data[b]-data[a];});
  var max=data[sorted[0]]||1;
  var total=totalOverride||Object.values(data).reduce(function(s,v){return s+v;},0)||1;
@@ -5139,6 +5281,7 @@ function validerTransaction(){
  DB.bourse.transactions.push({ type:type, env:env, etf:nom, date:date, qte:qte, prix:prix, frais:frais });
  save(); fermerModal('modal-transaction'); renderBourse();
  toast('Transaction enregistree !');
+ verifierCompos([nom]);
 }
 function supprimerTransaction(idx){ if(!confirm('Supprimer ?')) return; DB.bourse.transactions.splice(idx,1); save(); renderBourse(); }
 
@@ -5518,6 +5661,7 @@ toast('Support ' + nom + ' créé !');
 DB.av.transactions = DB.av.transactions || [];
 DB.av.transactions.push({type:'achat', contrat:contrat, nom:nom, parts:parts||1, prix:prix, frais:frais, date:date});
 save(); fermerModal('modal-av'); renderAV();
+verifierCompos([nom]);
 }
 var _rembsIdx = -1;
 function jourISO(d) { return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
@@ -5707,6 +5851,7 @@ function validerPE(){
   toast('PE ajouté !');
  }
  save();sauvegarderFirebase();fermerModal('modal-pe');renderPE();
+ if (idx==='') verifierCompos([a.nom]);
 }
 
 function supprimerPE(idx){ if(!confirm('Supprimer ?')) return; DB.pe.splice(idx,1); save(); sauvegarderFirebase(); renderPE(); }
@@ -6267,9 +6412,11 @@ function validerArbitrageAV() {
  DB.av.transactions.push({ type:'achat', contrat:contrat, nom:nomDest, parts:partsInput||0, prix:prixUnit, frais:0, date:date });
  });
 
+ var _nomsArb = _arbAchats.map(function(a){ return (!a.nom || a.nom === '__nouveau__') ? (a.nomNouv||'').trim() : a.nom; });
  _arbVentes = []; _arbAchats = [];
  save(); sauvegarderFirebase(); fermerModal('modal-arb-av'); renderAV();
  toast('Arbitrage enregistre !');
+ verifierCompos(_nomsArb);
 }
 function ouvrirModalHistoriqueAV() {
  ouvrirModalHistorique('av');
