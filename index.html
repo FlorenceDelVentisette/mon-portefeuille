@@ -687,6 +687,24 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  </div>
 </div>
 
+<!-- Modal Remboursements crowdfunding -->
+<div class="modal-bg" id="modal-rembs">
+ <div class="modal" style="max-width:560px;width:95%">
+ <h3 id="rembs-titre">Remboursements</h3>
+ <div id="rembs-liste"></div>
+ <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+ <div style="font-size:12px;font-weight:600;margin-bottom:6px">Ajouter un remboursement</div>
+ <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;align-items:end">
+ <div class="frow" style="margin:0"><label>Date</label><input type="date" id="rb-date"></div>
+ <div class="frow" style="margin:0"><label>Capital (€)</label><input type="number" id="rb-cap" step="0.01"></div>
+ <div class="frow" style="margin:0"><label>Intérêts nets (€)</label><input type="number" id="rb-int" step="0.01"></div>
+ <button class="btn btn-green btn-sm" onclick="ajouterRemb()">Ajouter</button>
+ </div>
+ </div>
+ <div class="modal-btns"><button class="btn btn-ghost" onclick="fermerModal('modal-rembs')">Fermer</button></div>
+ </div>
+</div>
+
 <!-- Modal Crowdfunding -->
 <div class="modal-bg" id="modal-crowd">
  <div class="modal">
@@ -2501,6 +2519,7 @@ function calcCrowd(p) {
  } else if(jours===0) statut="Échéance auj.";
  else if(jours<=30) statut='Échéance proche';
  }
+ if (p.montant>0 && p.capRemb>=p.montant) { statut='Remboursé'; retard=false; }
  return {intBruts:intBruts,intNets:intNets,valeurEco:valeurEco,statut:statut,jours:jours,retard:retard,dateRemb:dateRemb};
 }
 
@@ -2538,11 +2557,15 @@ function renderCrowd() {
    '<td class="c-muted">'+p.type+'</td>'+
    '<td class="r">'+p.taux+'%</td>'+
    '<td class="c-muted">'+(c.dateRemb?c.dateRemb.toLocaleDateString('fr-FR'):'—')+'</td>'+
-   '<td><input type="number" class="inp-sm" value="'+p.capRemb+'" onchange="DB.crowd['+i+'].capRemb=+this.value;renderCrowd();save()"></td>'+
-   '<td><input type="number" class="inp-sm" value="'+p.intPercus+'" step="0.01" onchange="DB.crowd['+i+'].intPercus=+this.value;renderCrowd();save()"></td>'+
+   (p.rembs && p.rembs.length
+     ? '<td class="r" title="Total des remboursements">'+fmt2(p.capRemb||0)+'<br><span class="c-dim" style="font-size:9px">'+p.rembs.length+' remb.</span></td>'+
+       '<td class="r" title="Total des remboursements">'+fmt2(p.intPercus||0)+'</td>'
+     : '<td><input type="number" class="inp-sm" value="'+p.capRemb+'" onchange="DB.crowd['+i+'].capRemb=+this.value;renderCrowd();save()"></td>'+
+       '<td><input type="number" class="inp-sm" value="'+p.intPercus+'" step="0.01" onchange="DB.crowd['+i+'].intPercus=+this.value;renderCrowd();save()"></td>')+
    '<td><span style="color:'+sColor+';font-weight:700;font-size:10px">'+c.statut+'</span><br><span class="c-dim" style="font-size:9px">'+joursStr+'</span></td>'+
    '<td class="r c-green bold">'+fmt2(c.valeurEco)+'</td>'+
    '<td style="display:flex;gap:4px">'+
+   '<button class="btn btn-ghost btn-sm" onclick="ouvrirRembs('+i+')" title="Remboursements (plusieurs dates)">📅</button>'+
    '<button class="btn btn-ghost btn-sm" onclick="ouvrirModalCrowd('+i+')" title="Modifier">✏️</button>'+
    '<button class="btn btn-red btn-sm" onclick="supprimerCrowd('+i+')" title="Supprimer">✕</button>'+
    '</td></tr>';
@@ -5411,6 +5434,68 @@ DB.av.transactions = DB.av.transactions || [];
 DB.av.transactions.push({type:'achat', contrat:contrat, nom:nom, parts:parts||1, prix:prix, frais:frais, date:date});
 save(); fermerModal('modal-av'); renderAV();
 }
+var _rembsIdx = -1;
+function rembsSync(p) {
+ var c = 0, it = 0;
+ (p.rembs||[]).forEach(function(r){ c += +(r.cap||0); it += +(r.int||0); });
+ p.capRemb = Math.round(c*100)/100; p.intPercus = Math.round(it*100)/100;
+}
+function ouvrirRembs(i) {
+ var p = DB.crowd[i]; if (!p) return;
+ _rembsIdx = i;
+ if (!p.rembs) {
+  p.rembs = [];
+  if ((p.capRemb||0) || (p.intPercus||0)) p.rembs.push({ date: p.remb || p.date || '', cap: p.capRemb||0, int: p.intPercus||0 });
+ }
+ document.getElementById('rb-date').value = new Date().toISOString().split('T')[0];
+ document.getElementById('rb-cap').value = ''; document.getElementById('rb-int').value = '';
+ renderRembs();
+ ouvrirModal('modal-rembs');
+}
+function renderRembs() {
+ var p = DB.crowd[_rembsIdx]; if (!p) return;
+ var rs = (p.rembs||[]).map(function(r,k){ return {r:r,k:k}; }).sort(function(a,b){ return (a.r.date||'').localeCompare(b.r.date||''); });
+ var st = 'style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 5px;color:var(--text);font-size:11px"';
+ var h = '<div class="c-muted" style="font-size:11px;margin-bottom:6px">'+p.nom+' — investi '+fmt(p.montant)+'</div>';
+ if (!rs.length) h += '<div class="c-muted" style="padding:8px 0">Aucun remboursement</div>';
+ else {
+  h += '<table><thead><tr><th>Date</th><th class="r">Capital</th><th class="r">Intérêts nets</th><th></th></tr></thead><tbody>';
+  rs.forEach(function(o){
+   h += '<tr><td><input type="date" '+st+' value="'+(o.r.date||'')+'" onchange="majRemb('+o.k+',\'date\',this.value)"></td>'+
+   '<td><input type="number" step="0.01" '+st+' value="'+(o.r.cap||0)+'" onchange="majRemb('+o.k+',\'cap\',this.value)"></td>'+
+   '<td><input type="number" step="0.01" '+st+' value="'+(o.r.int||0)+'" onchange="majRemb('+o.k+',\'int\',this.value)"></td>'+
+   '<td><button class="btn btn-red btn-sm" onclick="supprimerRemb('+o.k+')">✕</button></td></tr>';
+  });
+  h += '</tbody></table>';
+ }
+ var reste = Math.max((p.montant||0)-(p.capRemb||0),0);
+ h += '<div style="margin-top:8px;font-size:12px">Total capital remboursé : <b>'+fmt2(p.capRemb||0)+'</b> · Intérêts nets : <b>'+fmt2(p.intPercus||0)+'</b> · Capital restant : <b>'+fmt2(reste)+'</b></div>';
+ document.getElementById('rembs-titre').textContent = 'Remboursements — ' + p.nom;
+ document.getElementById('rembs-liste').innerHTML = h;
+}
+function rembsSauver() { var p = DB.crowd[_rembsIdx]; rembsSync(p); save(); renderRembs(); renderCrowd(); }
+function ajouterRemb() {
+ var p = DB.crowd[_rembsIdx]; if (!p) return;
+ var d = document.getElementById('rb-date').value;
+ var c = +document.getElementById('rb-cap').value || 0, it = +document.getElementById('rb-int').value || 0;
+ if (!d) { toast('Choisis une date !', 'var(--red)'); return; }
+ if (!c && !it) { toast('Saisis un capital ou des intérêts !', 'var(--red)'); return; }
+ p.rembs = p.rembs || [];
+ p.rembs.push({ date: d, cap: c, int: it });
+ document.getElementById('rb-cap').value = ''; document.getElementById('rb-int').value = '';
+ rembsSauver(); toast('Remboursement ajouté');
+}
+function majRemb(k, champ, val) {
+ var p = DB.crowd[_rembsIdx]; if (!p || !p.rembs[k]) return;
+ p.rembs[k][champ] = champ === 'date' ? val : (+val || 0);
+ rembsSauver();
+}
+function supprimerRemb(k) {
+ var p = DB.crowd[_rembsIdx]; if (!p) return;
+ if (!confirm('Supprimer ce remboursement ?')) return;
+ p.rembs.splice(k, 1);
+ rembsSauver();
+}
 function ouvrirModalCrowd(idx){
  editCrowdIdx=idx!==undefined?idx:-1;
  var p=idx!==undefined?DB.crowd[idx]:{};
@@ -5423,6 +5508,8 @@ function ouvrirModalCrowd(idx){
  document.getElementById('mc-remb').value=p.remb||'';
  document.getElementById('mc-capremb').value=p.capRemb||0;
  document.getElementById('mc-intpercus').value=p.intPercus||0;
+ var aRembs = !!(p.rembs && p.rembs.length);
+ document.getElementById('mc-capremb').disabled = aRembs; document.getElementById('mc-intpercus').disabled = aRembs;
  document.getElementById('modal-crowd-title').textContent=idx!==undefined?'Modifier projet':'Nouveau projet';
  ouvrirModal('modal-crowd');
 }
@@ -5433,7 +5520,11 @@ function validerCrowd(){
  remb:document.getElementById('mc-remb').value, capRemb:+document.getElementById('mc-capremb').value,
  intPercus:+document.getElementById('mc-intpercus').value };
  if(!p.nom||!p.montant){ toast('Remplis les champs obligatoires !','var(--red)'); return; }
- if(editCrowdIdx>=0) DB.crowd[editCrowdIdx]=p;
+ if(editCrowdIdx>=0) {
+  var ancien = DB.crowd[editCrowdIdx];
+  if (ancien && ancien.rembs && ancien.rembs.length) { p.rembs = ancien.rembs; rembsSync(p); }
+  DB.crowd[editCrowdIdx]=p;
+ }
  else DB.crowd.push(p);
  save(); fermerModal('modal-crowd'); renderCrowd();
  toast(editCrowdIdx>=0?'Projet modifié !':'Projet ajouté !');
