@@ -3037,7 +3037,7 @@ function renderInvest() {
 
  var moyenneDepenses = moyenneMensuelleBudget(['charges','variables','emprunts','abonnements','loisirs']);
 
- // Épargne sécurité : Livret A (50%, saisie manuelle) + Fonds euros AV (50%, depuis onglet AV)
+ // Épargne de précaution : Livret A (saisie manuelle), 50 € / mois jusqu'à la cible ; les fonds euros AV sont affichés à part
  var soldeLivretA = DB.livretA || 0;
  // Calcul du solde fonds euros depuis les 2 AV
  var soldeFondsEuros = 0;
@@ -3045,7 +3045,7 @@ function renderInvest() {
  (DB.av[k]||[]).forEach(function(l){ if (l.type==='fonds') soldeFondsEuros += l.prixActuel||0; });
  });
  var cibleSecurite = DB.cibleLivretA != null ? DB.cibleLivretA : moyenneDepenses * 3;
- var soldeSecurite = soldeLivretA + soldeFondsEuros;
+ var soldeSecurite = soldeLivretA; // la cible ne compte que le Livret A
  var cibleAtteinte = soldeSecurite >= cibleSecurite;
 
  var laEl = document.getElementById('livret-a-info');
@@ -3057,7 +3057,7 @@ function renderInvest() {
  '<div style="display:grid;grid-template-columns:repeat(2,1fr) repeat(2,1fr);gap:10px;margin-bottom:8px">'+
  '<div class="kpi" style="padding:8px"><div class="kl">'+labelLivret()+' (actuel)</div><div class="kv c-blue">'+fmt(soldeLivretA)+'</div></div>'+
  '<div class="kpi" style="padding:8px"><div class="kl">Fonds euros AV (actuel)</div><div class="kv c-blue">'+fmt(soldeFondsEuros)+'</div></div>'+
- '<div class="kpi" style="padding:8px"><div class="kl">Total sécurité</div><div class="kv '+(cibleAtteinte?'c-green':'c-orange')+'">'+fmt(soldeSecurite)+'</div></div>'+
+ '<div class="kpi" style="padding:8px"><div class="kl">Reste à atteindre</div><div class="kv '+(cibleAtteinte?'c-green':'c-orange')+'">'+fmt(Math.max(0, cibleSecurite - soldeSecurite))+'</div></div>'+
  '<div class="kpi" style="padding:8px;cursor:pointer" onclick="majCibleLivretA('+cibleSecurite+')"><div class="kl">Cible (3× dép.) ✏️</div><div class="kv c-purple">'+fmt(cibleSecurite)+'</div></div>'+
  '</div>'+
  '<div style="height:6px;background:var(--bg3);border-radius:3px;overflow:hidden">'+
@@ -3281,7 +3281,7 @@ function renderInvest() {
 
  if (versementSecurite > 0) {
  envs.push({ nom:'🔐 Épargne sécurité', montant:versementSecurite, couleur:'var(--blue)',
- detail:labelLivret()+' '+fmt(versementLivretA)+' — solde sécurité '+fmt(soldeSecurite)+' / cible '+fmt(cibleSecurite)});
+ detail:labelLivret()+' '+fmt(versementLivretA)+' — solde '+fmt(soldeSecurite)+' / cible '+fmt(cibleSecurite)});
  }
 
  envs = envs.concat([
@@ -3292,13 +3292,16 @@ function renderInvest() {
  'PE '+fmt(mPE)
  ].join(' | ')
  },
- { nom:'CTO ('+labelCTO()+')', montant:mCTO, cible:mCTO, report:0, couleur:'var(--yellow)',
- detail:'Or/Matieres prem. '+fmt(mOr)+(prixOr>0?' ('+fmt2(prixOr)+'/part)':'')+' | Tech '+fmt(mTech)+(prixTech>0?' ('+fmt2(prixTech)+'/part)':'')},
+ { nom:'🥇 Or / matières premières — CTO ('+labelCTO()+')', montant:mOr, cible:mOr, report:0, couleur:'var(--yellow)', _or:true,
+ detail:'Or '+fmt(mOr)+(prixOr>0?' ('+fmt2(prixOr)+'/part)':'')},
+ { nom:'💻 ETF Tech — CTO ('+labelCTO()+')', montant:mTech, cible:mTech, report:0, couleur:'var(--yellow)',
+ detail:'Tech '+fmt(mTech)+(prixTech>0?' ('+fmt2(prixTech)+'/part)':'')},
  { nom:labelAV1(), montant:mAVFlo, cible:mAVFloCumul, report:mAVFlo>0?0:mAVFloCumul, couleur:'var(--purple)', detail:mAVFloNote },
  { nom:labelAV2(), montant:mAVKarine, cible:mAVKarine, report:0, couleur:'var(--purple)',
  detail:'Monde/2 '+fmt(mMonde*0.5)+' | Émergents/2 '+fmt(mEmerg*0.5) },
  { nom:labelCrowd(), montant:mCrowd, cible:mCrowd, report:0, couleur:'var(--green)', detail:'Crowdfunding' },
  ]);
+ envs = envs.filter(function(e){ return !(e._or && !(mOr > 0) && !actifCoche('or')); });
 
  var hasReports = Object.keys(reports).length > 0;
  var envHTML = '';
@@ -3332,8 +3335,10 @@ function renderInvest() {
  if (mPE > 0) lignesPEA.push({ label:'Private Equity', mt:mPE, note:'' });
  blocs.push({ nom:'PEA — '+labelPEA(), couleur:'var(--blue)', total:mPEA, lignes:lignesPEA });
 
- blocs.push({ nom:'CTO — '+labelCTO(), couleur:'var(--yellow)', total:mCTO, lignes:[
+ if (mOr > 0 || actifCoche('or')) blocs.push({ nom:'🥇 Or / matières premières — CTO '+labelCTO(), couleur:'var(--yellow)', total:mOr, lignes:[
  { label:'Or / Matières premières', mt:mOr, note: prixOr >0 ? 'part: '+fmt2(prixOr) : '' },
+ ]});
+ blocs.push({ nom:'💻 ETF Tech — CTO '+labelCTO(), couleur:'var(--yellow)', total:mTech, lignes:[
  { label:'💻 ETF Tech (Nasdaq/IA)', mt:mTech, note: rTech.reporter ? '⏳ Reporter — cumul '+fmt(rTech.report) : (rTech.parts?'× '+rTech.parts+(DB.prixLive&&DB.prixLive['Al & Big Data']?' @ '+fmt2(DB.prixLive['Al & Big Data']):''):'') },
  ]});
 
