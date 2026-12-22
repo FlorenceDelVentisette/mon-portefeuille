@@ -4573,6 +4573,7 @@ function renderStrategie() {
  }
 
  if (obj !== 'retraite') strategies = appliquerActifsAuxLignes(strategies);
+ adapterEnvLignes(strategies);
  DB.strategieProfil.strategies = strategies.map(function(s){ return { actif:s.actif, pct:s.pct }; });
 
  var totalPct = strategies.reduce(function(s,st){ return s + st.pct; }, 0);
@@ -4632,6 +4633,29 @@ function renderStrategie() {
  +'</div>';
 
  document.getElementById('strat-content').innerHTML = html;
+}
+
+function adapterEnvLignes(lignes) {
+ // Les textes « enveloppe » suivent les enveloppes choisies pour chaque actif dans ⚙️ Paramètres
+ var CL = { etf:'etf', cto:'or', scpi:'scpi', crowd:'crowd', pe:'pe', fonds:'sec', livretA:'sec' };
+ lignes.forEach(function(l){
+  var id = CL[l.actif];
+  if (!id || !DB.actifsLiens || !Array.isArray(DB.actifsLiens[id])) return;
+  var cur = actifLiens(id).filter(envActive);
+  var cat = ACTIFS_CATALOGUE.filter(function(x){ return x.id === id; })[0];
+  var def = cat ? cat.envs.filter(envActive) : [];
+  if (cur.join('|') === def.join('|')) return;
+  if (!cur.length) return;
+  if ((id === 'etf' || id === 'or') && cur.indexOf('bourse') >= 0) return;
+  var txt = cur.map(envLabel).join(' / ');
+  if (id === 'scpi') {
+   var av = cur.some(function(k){ return k === 'av1' || k === 'av2'; });
+   var dir = cur.indexOf('direct') >= 0;
+   if (av && !dir) { if (/^SCPI — /.test(l.nom)) l.nom = 'SCPI — AV'; l.badge = 'En AV'; }
+   else if (dir && !av) { if (/^SCPI — /.test(l.nom)) l.nom = 'SCPI — direct'; l.badge = 'En direct'; }
+  }
+  l.enveloppe = txt;
+ });
 }
 
 function appliquerActifsAuxLignes(lignes) {
