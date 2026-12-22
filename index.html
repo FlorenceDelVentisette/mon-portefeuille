@@ -712,6 +712,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <div style="font-size:12px;font-weight:600;margin:12px 0 4px">🏭 Secteurs</div>
  <div id="compo-secteurs"></div>
  <button class="btn btn-ghost btn-sm" onclick="ajouterLigneCompo('secteurs')">+ Ajouter un secteur</button>
+ <div id="compo-zone-bloc" style="display:none;margin-top:12px"><div style="font-size:12px;font-weight:600;margin:0 0 4px">📂 Catégorie de l'ETF</div><select id="compo-zone" class="inp-sm" style="width:100%"><option value="USA large caps">USA large caps</option><option value="Europe">Europe</option><option value="Émergents">Émergents</option><option value="Small caps US">Small caps US</option><option value="Tech">Tech</option><option value="Monde">Monde</option><option value="Or">Or / matières premières</option><option value="Non classé">Non classé</option></select></div>
  <div id="compo-total" class="c-muted" style="font-size:11px;margin-top:8px"></div>
  <div class="modal-btns"><button class="btn btn-ghost" onclick="fermerCompo()">Plus tard</button><button class="btn btn-green" onclick="validerCompo()">Enregistrer</button></div>
  </div>
@@ -924,6 +925,7 @@ function validerImport() {
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.zonesETF !== undefined) DB.zonesETF = parsed.zonesETF;
  if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
@@ -952,6 +954,7 @@ function validerImport() {
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.zonesETF !== undefined) DB.zonesETF = parsed.zonesETF;
  if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
@@ -1050,6 +1053,7 @@ function chargerFirebase() {
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.zonesETF !== undefined) DB.zonesETF = parsed.zonesETF;
  if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
@@ -1078,6 +1082,7 @@ function chargerFirebase() {
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.zonesETF !== undefined) DB.zonesETF = parsed.zonesETF;
  if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
@@ -2083,10 +2088,11 @@ var _compoFile = [], _compoNom = '', _compoType = '', _compoRows = { pays:[], se
 function verifierCompos(noms) {
  if (!DB.compoDemandee) DB.compoDemandee = {};
  (noms||[]).forEach(function(n){
-  if (!n || DB.compoDemandee[n] || compoPerso(n) || ETF_DATA[n] || SCPI_GEO[n]) return;
+  if (!n || DB.compoDemandee[n]) return;
   var type = compoTypeActif(n);
   if (type === 'fonds') return;
-  if (type === 'etf' && devinerRepartition(n).secteurs && !devinerRepartition(n).secteurs['Diversifié']) return;
+  if (type === 'etf') { if (DB.zonesETF && DB.zonesETF[n]) return; }
+  else if (compoPerso(n) || ETF_DATA[n] || SCPI_GEO[n]) return;
   if (!_compoFile.some(function(x){ return x.nom === n; })) _compoFile.push({ nom:n, type:type });
  });
  setTimeout(compoSuivant, 300);
@@ -2115,6 +2121,8 @@ function ouvrirCompo(nom, type) {
  if (!_compoRows.pays.length) _compoRows.pays.push(['','']);
  if (!_compoRows.secteurs.length) _compoRows.secteurs.push(['','']);
  document.getElementById('compo-titre').textContent = 'Composition — ' + nom;
+ var zb = document.getElementById('compo-zone-bloc');
+ if (zb) { zb.style.display = _compoType === 'etf' ? 'block' : 'none'; if (_compoType === 'etf') document.getElementById('compo-zone').value = detecterZoneETF(nom); }
  renderCompo();
  ouvrirModal('modal-compo');
 }
@@ -2147,6 +2155,7 @@ function validerCompo() {
  }
  if (!DB.compositions) DB.compositions = {};
  DB.compositions[_compoNom] = res;
+ if (_compoType === 'etf') { if (!DB.zonesETF) DB.zonesETF = {}; DB.zonesETF[_compoNom] = document.getElementById('compo-zone').value; }
  if (!DB.compoDemandee) DB.compoDemandee = {};
  DB.compoDemandee[_compoNom] = true;
  save(); sauvegarderFirebase(); fermerModal('modal-compo');
@@ -2164,6 +2173,52 @@ var SCPI_GEO = {
  'Primovie': { 'France':70, 'Allemagne':15, 'Europe':15 },
  'Novapierre': { 'France':100 }
 };
+
+// Regroupe les noms qui se ressemblent (États-Unis / Etats-unis / USA…) pour les pays et les secteurs
+var ALIAS_REP = {
+ pays: {
+  'usa':'États-Unis','us':'États-Unis','u s':'États-Unis','u s a':'États-Unis','etats unis':'États-Unis','etats unis d amerique':'États-Unis','united states':'États-Unis','amerique':'États-Unis','amerique du nord':'États-Unis',
+  'uk':'Royaume-Uni','royaume uni':'Royaume-Uni','grande bretagne':'Royaume-Uni','angleterre':'Royaume-Uni','united kingdom':'Royaume-Uni',
+  'germany':'Allemagne','pays bas':'Pays-Bas','hollande':'Pays-Bas','netherlands':'Pays-Bas','switzerland':'Suisse','sweden':'Suède','spain':'Espagne','italy':'Italie','denmark':'Danemark',
+  'china':'Chine','india':'Inde','japan':'Japon','brazil':'Brésil','bresil':'Brésil','korea':'Corée du Sud','coree':'Corée du Sud','coree du sud':'Corée du Sud','south korea':'Corée du Sud',
+  'australia':'Australie','mexico':'Mexique','thailand':'Thaïlande','south africa':'Afrique du Sud','saudi arabia':'Arabie Saoudite',
+  'autres':'Autres','autre':'Autres','divers':'Autres','other':'Autres','others':'Autres','reste du monde':'Autres'
+ },
+ secteurs: {
+  'tech':'Technologie','technologie':'Technologie','technologies':'Technologie','it':'Technologie','information technology':'Technologie','technologies de l information':'Technologie','informatique':'Technologie',
+  'finance':'Finance','financiere':'Finance','financieres':'Finance','financier':'Finance','services financiers':'Finance','financials':'Finance','banques':'Finance',
+  'sante':'Santé','health care':'Santé','healthcare':'Santé',
+  'conso':'Consommation','consommation':'Consommation','consommation discretionnaire':'Consommation','consumer discretionary':'Consommation','conso discretionnaire':'Consommation',
+  'conso de base':'Consommation de base','consommation de base':'Consommation de base','consommation courante':'Consommation de base','consumer staples':'Consommation de base','biens de consommation de base':'Consommation de base',
+  'industrie':'Industrie','industries':'Industrie','industriels':'Industrie','industriel':'Industrie','industrials':'Industrie',
+  'energie':'Énergie','energies':'Énergie','energy':'Énergie',
+  'materiaux':'Matériaux','materials':'Matériaux',
+  'immobilier':'Immobilier','real estate':'Immobilier','immo':'Immobilier',
+  'communication':'Communication','communications':'Communication','telecom':'Communication','telecoms':'Communication','telecommunications':'Communication','services de communication':'Communication',
+  'services aux collectivites':'Services aux collectivités','utilities':'Services aux collectivités','services publics':'Services aux collectivités',
+  'autres':'Autres','autre':'Autres','divers':'Autres','other':'Autres','others':'Autres'
+ }
+};
+function cleRep(nom) {
+ return String(nom||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function regrouperRep(obj, type) {
+ var out = {}, noms = {};
+ Object.keys(obj).forEach(function(k){
+  var c = cleRep(k);
+  var lib = (ALIAS_REP[type] && ALIAS_REP[type][c]) || null;
+  var cle = lib ? cleRep(lib) : c;
+  if (!lib) {
+   // pas dans la liste : on garde le nom le plus soigné (avec accent / majuscule) parmi les variantes
+   var prev = noms[cle];
+   if (!prev || (/[^\u0000-\u007f]/.test(k) && !/[^\u0000-\u007f]/.test(prev)) || (k !== k.toLowerCase() && prev === prev.toLowerCase())) noms[cle] = k;
+  } else noms[cle] = lib;
+  out[cle] = (out[cle]||0) + obj[k];
+ });
+ var res = {};
+ Object.keys(out).forEach(function(c){ res[noms[c]] = out[c]; });
+ return res;
+}
 function renderRepartition() {
  var pos = calcPositions();
  var pays={}, secteurs={}, totalVal=0, repDefaut=[];
@@ -2235,6 +2290,7 @@ Object.keys(etfData.secteurs).forEach(function(s){ secteurs[s] = (secteurs[s]||0
  Object.keys(peDef).forEach(function(n){ repDefaut.push({ nom:n, txt:n + ' (Private Equity, pays non précisé)', btn:true }); });
  if (crowdRep > 0) { totalVal += crowdRep; pays['France'] = (pays['France']||0) + crowdRep; secteurs['Immobilier'] = (secteurs['Immobilier']||0) + crowdRep; }
  totalVal += (DB.pe||[]).reduce(function(s,a){ return s + a.parts*a.prixActuel; }, 0);
+ pays = regrouperRep(pays, 'pays'); secteurs = regrouperRep(secteurs, 'secteurs');
  var repNote = document.getElementById('rep-note');
  window._repDef = repDefaut.filter(function(x,i,t){ return t.findIndex(function(y){ return y.nom === x.nom; }) === i; });
  if (repNote) repNote.innerHTML = (window._repDef.length ? 'Classés par défaut : ' + window._repDef.map(function(x,i){ return x.txt + ' <button class="btn btn-ghost btn-sm" style="padding:0 6px;font-size:10px" onclick="ouvrirCompo(window._repDef['+i+'].nom)">Renseigner</button>'; }).join(' · ') + '. ' : '') + 'Crowdfunding : France, immobilier. Exclus : fonds euros et Livret A.';
@@ -2964,13 +3020,14 @@ function appliquerRdtPE(k) {
 }
 
 function detecterZoneETF(nom) {
+ if (DB.zonesETF && DB.zonesETF[nom]) return DB.zonesETF[nom]; // catégorie choisie par l'utilisatrice
  var n = (nom||'').toLowerCase();
  // Or / matières premières
  if (/or\b|gold|mati.re|silver|argent|commodity|commodit|metal|métal/.test(n)) return 'Or';
  // Émergents
  if (/emerging|émergents|émergent|\bem\b|chine|inde|taiwan|brésil|bresil|corée|coree|emerging markets/.test(n)) return 'Émergents';
  // Small caps US
- if (/small.?cap|smallcap|russell 2000|s&p 600|s&p600|sp600|iwm\b|micro.?cap/.test(n)) return 'Small caps US';
+ if (/small.?cap|smallcap|russell? ?2000|russell? ?2k|s&p 600|s&p600|sp600|iwm\b|micro.?cap/.test(n)) return 'Small caps US';
  // Tech
  if (/tech|technolog|nasdaq|information tech|big data|artificial intel|ai &|a\.i\.|semiconduct|qqq\b|esn\b/.test(n)) return 'Tech';
  // Europe
@@ -5671,6 +5728,7 @@ function importerCSVTradeRepublic(input) {
     var msg = 'Import TR : ' + nbBourse + ' transaction(s) bourse, ' + nbPE + ' entrée(s) PE.';
     if (nbDuplicate) msg += ' ' + nbDuplicate + ' doublon(s) ignoré(s).';
     toast(msg, 'var(--green)');
+    try { verifierCompos((DB.bourse.transactions||[]).map(function(t){ return t.etf; }).filter(function(n,i,t){ return n && t.indexOf(n)===i; })); } catch(e) {}
   };
   reader.readAsText(file, 'utf-8');
 }
