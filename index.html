@@ -4745,7 +4745,10 @@ function renderStrategie() {
  +' | Risque '+risque+(risque!=='moyen'?' (ETF '+(risque==='faible'?'−10%':'+10%')+')':'')
  +'</div>';
 
- html += '<div class="panel mb12"><div class="panel-title">📋 Stratégie recommandée</div><div style="margin-top:10px">';
+ html += '<div class="panel mb12"><div class="panel-title">📋 Indication de répartition</div>'
+ +'<div style="font-size:10px;color:var(--orange);margin-top:6px">⚠️ Simple indication à titre informatif : ce n\'est pas un conseil en investissement.</div>'
+ +'<div style="font-size:10px;color:var(--muted);margin-top:4px">'+(obj==='retraite' ? (DB.repartAutres && DB.repartAutres.pcts ? 'ETF actions : règle 110 − âge. Autres actifs : vos pourcentages, modifiables à tout moment avec « 🎚️ Modifier mes pourcentages » plus haut.' : 'ETF actions : règle 110 − âge. Autres actifs : répartition automatique, à remplacer par vos pourcentages avec « 🎚️ Choisir mes pourcentages » plus haut.') : 'Pourcentages types de l\'objectif choisi. Seul l\'objectif « Préparer la retraite » utilise vos propres pourcentages.')+'</div>'
+ +'<div style="margin-top:10px">';
 
  strategies.forEach(function(s) {
  var sousRepartHtml = '';
