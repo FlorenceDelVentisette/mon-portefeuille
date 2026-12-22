@@ -1685,7 +1685,7 @@ var h = '<table><thead><tr><th>Date</th><th>Type</th><th>Contrat</th><th>Support
 trans.slice().sort(function(a,b){ return b.date.localeCompare(a.date); }).forEach(function(t) {
 var idx = trans.indexOf(t);
 var parts = +(t.parts||1), prix = +(t.prix||0), frais = +(t.frais||0);
-var tot = parts * prix + frais;
+var tot = parts * prix + (t.type === 'achat' ? frais : (t.type === 'vente' || t.type === 'rachat') ? -frais : 0);
 var color = t.type === 'achat' ? 'var(--green)' : t.type === 'dividende' ? 'var(--yellow)' : 'var(--orange)';
 var ed = window._avEditOps === true;
 var st = function(w){ return 'style="width:'+w+'px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 5px;color:var(--text);font-size:11px;text-align:right"'; };
@@ -1821,7 +1821,7 @@ function renderTblTransactions() {
  sorted.forEach(function(t){
  var idx=DB.bourse.transactions.indexOf(t);
  var qteAff = Math.abs(t.qte);
- var tot=qteAff*t.prix+(t.frais||0);
+ var tot = t.type==='achat' ? qteAff*t.prix+(t.frais||0) : qteAff*t.prix-(t.frais||0); // vente : les frais diminuent le montant reçu
  h+='<tr><td class="c-muted">'+t.date+'</td>'+
  '<td><span style="color:'+(t.type==='achat'?'var(--green)':'var(--orange)')+'">'+t.type.toUpperCase()+'</span></td>'+
  '<td><span class="badge badge-'+(t.env==='PEA'?'pea':'cto')+'">'+t.env+'</span></td>'+
@@ -5420,12 +5420,13 @@ function ouvrirModalTransaction(type) {
  document.getElementById('modal-transaction-title').textContent=type==='achat'?'📈 Nouvel achat':'📉 Nouvelle vente';
  ouvrirModal('modal-transaction');
 }
-['mt-qte','mt-prix','mt-frais'].forEach(function(id){
+['mt-qte','mt-prix','mt-frais','mt-type'].forEach(function(id){
  document.getElementById(id).addEventListener('input',function(){
  var q=+document.getElementById('mt-qte').value||0;
  var p=+document.getElementById('mt-prix').value||0;
  var f=+document.getElementById('mt-frais').value||0;
- document.getElementById('mt-total').textContent=fmt2(q*p+f);
+ var ty=document.getElementById('mt-type').value;
+ document.getElementById('mt-total').textContent=fmt2(ty==='achat' ? q*p+f : q*p-f);
  });
 });
 function autoTicker() {
