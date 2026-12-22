@@ -689,6 +689,16 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
 </div>
 
 <!-- Modal composition d'un actif -->
+<div class="modal-bg" id="modal-repart">
+ <div class="modal" style="max-width:520px;width:95%">
+ <h3>🎚️ Mes pourcentages hors ETF</h3>
+ <div id="repart-intro" class="c-muted" style="font-size:11px;margin-bottom:10px"></div>
+ <div id="repart-champs"></div>
+ <div id="repart-total" style="font-size:12px;font-weight:700;margin-top:10px"></div>
+ <div class="c-muted" style="font-size:10px;margin-top:6px">Pourcentages du patrimoine total. Le Livret A n'a pas de pourcentage : 50 € par mois tant que sa cible n'est pas atteinte.</div>
+ <div class="modal-btns"><button class="btn btn-ghost" onclick="fermerRepart()">Plus tard</button><button class="btn btn-green" onclick="validerRepart()">Enregistrer</button></div>
+ </div>
+</div>
 <div class="modal-bg" id="modal-compo">
  <div class="modal" style="max-width:520px;width:95%">
  <h3 id="compo-titre">Composition de l'actif</h3>
@@ -905,6 +915,7 @@ function validerImport() {
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
@@ -930,6 +941,7 @@ function validerImport() {
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
@@ -1025,6 +1037,7 @@ function chargerFirebase() {
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.dateNaissance !== undefined) DB.dateNaissance = parsed.dateNaissance;
@@ -1050,6 +1063,7 @@ function chargerFirebase() {
  if (parsed.fiscalFait !== undefined) DB.fiscalFait = parsed.fiscalFait;
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
+ if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
@@ -1224,6 +1238,7 @@ var DB = {
  enveloppes: { bourse:true, av1:true, av2:true, crowd:true, pe:true, livretA:true },
  actifsChoisis: { etf:true, or:true, scpi:true, crowd:true, pe:true, sec:true, oblig:false, obligPct:5 },
  actifsLiens: null,
+ repartAutres: null,
  parametresFaits: false,
  dateNaissance: null,
  dateNaissance2: null,
@@ -1316,6 +1331,7 @@ function goTo(page) {
  strategie: initStrategie,
  };
  if (renders[page]) renders[page]();
+ setTimeout(function(){ try { verifierRepartAutres(); } catch(e) {} }, 700);
 }
 
 function calcPositions() {
@@ -2472,8 +2488,7 @@ var ACTIFS_CATALOGUE = [
  { id:'scpi',  icon:'🏢', label:'SCPI',                         envs:['av1','av2','direct'], envTxt:'AV 1, AV 2 ou en direct' },
  { id:'crowd', icon:'🏗️', label:'Crowdfunding',                 envs:['crowd'],              envTxt:'Plateforme de crowdfunding' },
  { id:'pe',    icon:'💼', label:'Private Equity',               envs:['pe'],                 envTxt:'Fonds Private Equity' },
- { id:'sec',   icon:'🔐', label:'Épargne de sécurité',          envs:['livretA','av1','av2'],envTxt:'Livret A + fonds euros AV' },
- { id:'oblig', icon:'🧾', label:'Obligations (ETF obligataires)', envs:['av2'],               envTxt:'' }
+ { id:'sec',   icon:'🔐', label:'Épargne de sécurité',          envs:['livretA','av1','av2'],envTxt:'Livret A + fonds euros AV' }
 ];
 var ENV_CLES = ['bourse','av1','av2','crowd','pe','livretA','direct'];
 function envLabel(k) {
@@ -2538,6 +2553,8 @@ function calcCibles(sansFige) {
  var pctOr = 0.05 * _k;
  var pctEpargneSec = 0.03 * _k; // Livret A + Fonds euros
  var pctFonds = 0; // fonds euros dans les AV (hors épargne sécurité) — redéfini ci-dessous
+ var _pctRegle = pctActions; // part actions = 110 − âge (± risque)
+ var _partLivret = 0.5;
  if (DB.strategiePcts && !sansFige) {
  if (DB.strategiePcts.etf != null) pctActions = DB.strategiePcts.etf;
  if (DB.strategiePcts.scpi != null) pctSCPI = DB.strategiePcts.scpi;
@@ -2581,7 +2598,30 @@ function calcCibles(sansFige) {
  else pctEpargneSec = _poids.sec;
  }
  }
- return { age:age, age1:age1, age2:age2, pctActions:pctActions, pctSCPI:pctSCPI, pctFonds:pctFonds, pctCrowd:pctCrowd, pctPE:pctPE, pctOr:pctOr, pctEpargneSec:pctEpargneSec, pctOblig:pctOblig };
+ if (!(DB.strategiePcts && !sansFige)) {
+  // Pourcentages hors actions choisis par l'utilisateur : les actions gardent 110 − âge
+  pctOblig = 0;
+  var R = DB.repartAutres && DB.repartAutres.pcts;
+  if (R) {
+   var secOn = actifCoche('sec');
+   var lsec = actifLiens('sec').filter(envActive);
+   var okFe = lsec.some(function(k){ return k === 'av1' || k === 'av2'; });
+   var w = { scpi: actifCoche('scpi') ? (+R.scpi||0) : 0, crowd: actifCoche('crowd') ? (+R.crowd||0) : 0, pe: actifCoche('pe') ? (+R.pe||0) : 0, or: actifCoche('or') ? (+R.or||0) : 0,
+    fonds: (secOn && okFe) ? (+R.fonds||0) : 0 };
+   var somme = w.scpi + w.crowd + w.pe + w.or + w.fonds;
+   var etfOn = actifCoche('etf');
+   if (somme > 0) {
+    var cibleP = (etfOn ? (1 - _pctRegle) : 1) * 100;
+    var kk = cibleP / somme / 100;
+    pctActions = etfOn ? _pctRegle : 0;
+    pctSCPI = w.scpi * kk; pctCrowd = w.crowd * kk; pctPE = w.pe * kk; pctOr = w.or * kk;
+    pctEpargneSec = 0; pctFonds = w.fonds * kk;
+   }
+  }
+ }
+ // Le Livret A n'a plus de pourcentage : 50 €/mois (voir onglet Investissement). L'ancienne part sécurité va aux fonds euros.
+ if (pctEpargneSec > 0) { pctFonds += pctEpargneSec; pctEpargneSec = 0; }
+ return { age:age, age1:age1, age2:age2, pctRegle:_pctRegle, partLivret:_partLivret, pctActions:pctActions, pctSCPI:pctSCPI, pctFonds:pctFonds, pctCrowd:pctCrowd, pctPE:pctPE, pctOr:pctOr, pctEpargneSec:pctEpargneSec, pctOblig:pctOblig };
 }
 
 function calcAV(l) {
@@ -3023,22 +3063,22 @@ function renderInvest() {
  '<div style="height:6px;background:var(--bg3);border-radius:3px;overflow:hidden">'+
  '<div style="height:100%;width:'+pctAtteintSec.toFixed(0)+'%;background:'+(pctAtteintSec>=100?'var(--green)':'var(--orange)')+';border-radius:3px;transition:width 0.3s"></div>'+
  '</div>'+
- '<div style="font-size:10px;color:var(--muted);margin-top:4px">'+pctAtteintSec.toFixed(0)+'% de la cible atteinte'+(cibleAtteinte?' — ✅ Cible atteinte, 3% redistribués sur SCPI/Crowd/PE':' — '+labelLivret()+' et Fonds euros à alimenter')+'</div>';
+ '<div style="font-size:10px;color:var(--muted);margin-top:4px">'+pctAtteintSec.toFixed(0)+'% de la cible atteinte'+(cibleAtteinte?' — ✅ Cible atteinte, versement Livret A arrêté':' — 50 € par mois sur '+labelLivret()+' jusqu\'à la cible')+'</div>';
  }
 
  var budgetBrut = CA * ((DB.tauxInvest||6)/100);
  // Versement sécurité : 3% du budget brut, mais seulement si cible non atteinte
- var versementSecurite = cibleAtteinte ? 0 : Math.min(cibleSecurite - soldeSecurite, budgetBrut * pctEpargneSec);
+ var versementSecurite = cibleAtteinte ? 0 : Math.max(0, Math.min(cibleSecurite - soldeSecurite, 50, budgetBrut)); // 50 € / mois sur le Livret A tant que la cible n'est pas atteinte
  // Si cible atteinte : redistribuer les 3% sur SCPI/Crowd/PE pro-rata (13/5/10)
- if (cibleAtteinte) {
+ if (false && cibleAtteinte) {
  var redist = budgetBrut * pctEpargneSec;
  var sommeRedist = pctSCPI + pctCrowd + pctPE; // 0.28
  pctSCPI += redist / budgetBrut * (pctSCPI / sommeRedist);
  pctCrowd += redist / budgetBrut * (pctCrowd / sommeRedist);
  pctPE += redist / budgetBrut * (pctPE / sommeRedist);
  }
- var versementLivretA = versementSecurite / 2; // 50% vers Livret A
- var versementFondsEurosSecurite = versementSecurite / 2; // 50% vers fonds euros AV
+ var versementLivretA = versementSecurite; // tout va au Livret A
+ var versementFondsEurosSecurite = 0;
  var budget = budgetBrut - versementSecurite;
 
  var pos = calcPositions ? calcPositions() : {};
@@ -3086,7 +3126,7 @@ function renderInvest() {
  '<div class="kpi"><div class="kl">À investir (<span id="taux-invest-val">'+(DB.tauxInvest||6)+'</span>% CA) <button class="btn btn-ghost" style="font-size:9px;padding:1px 5px;margin-left:4px" onclick="majTauxInvest()">✏️</button></div><div class="kv c-purple">'+fmt(budgetBrut)+'</div></div>'+
  '<div class="kpi"><div class="kl">'+(DB.strategiePcts ? 'Stratégie personnalisée' : 'Règle 110−âge ('+(age2lbl)+')'+(risqueStrat!=='moyen'?' · risque '+(risqueStrat==='faible'?'faible −10%':'élevé +10%'):''))+'</div><div class="kv c-blue">'+Math.round(pctActions*100)+'% actions · '+Math.round((1-pctActions)*100)+'% sécurité</div></div>'+
  '<div class="kpi"><div class="kl">Budget net (hors épargne sécurité)</div><div class="kv c-green">'+fmt(budget)+'</div></div>'+
- '<div class="kpi"><div class="kl">Épargne sécurité ce mois</div><div class="kv '+(versementSecurite>0?'c-orange':'c-green')+'">'+(versementSecurite>0?fmt(versementSecurite)+' (cible non atteinte)':'✅ Cible atteinte — 3% redistribués')+'</div></div>'+
+ '<div class="kpi"><div class="kl">Épargne sécurité ce mois</div><div class="kv '+(!cibleAtteinte?'c-orange':'c-green')+'">'+(!cibleAtteinte?fmt(versementSecurite)+' (cible non atteinte)':'✅ Cible atteinte — Livret A arrêté')+'</div></div>'+
  '<div class="kpi"><div class="kl">AV Karine — Split stratégie (SCPI/Fond €)</div><div class="kv c-muted">'+splitKarinePct+'% / '+(100-splitKarinePct)+'%</div></div>';
 
  var mETF = budget * pctsMoisClasses['etf'];
@@ -3241,7 +3281,7 @@ function renderInvest() {
 
  if (versementSecurite > 0) {
  envs.push({ nom:'🔐 Épargne sécurité', montant:versementSecurite, couleur:'var(--blue)',
- detail:labelLivret()+' '+fmt(versementLivretA)+' + Fonds euros AV '+fmt(versementFondsEurosSecurite)+' — solde '+fmt(soldeSecurite)+' / cible '+fmt(cibleSecurite)});
+ detail:labelLivret()+' '+fmt(versementLivretA)+' — solde sécurité '+fmt(soldeSecurite)+' / cible '+fmt(cibleSecurite)});
  }
 
  envs = envs.concat([
@@ -3272,8 +3312,7 @@ function renderInvest() {
 
  if (versementSecurite > 0) {
  blocs.push({ nom:'🔐 Épargne sécurité', couleur:'var(--blue)', total: versementSecurite, lignes:[
- { label:labelLivret()+' (50%)', mt: versementLivretA, note: 'Solde actuel : '+fmt(soldeLivretA)+' — saisie manuelle' },
- { label:'Fonds euros AV (50%)', mt: versementFondsEurosSecurite, note: 'Via versements AV — solde actuel : '+fmt(soldeFondsEuros) }
+ { label:labelLivret()+' (50 € / mois)', mt: versementLivretA, note: 'Solde actuel : '+fmt(soldeLivretA)+' — saisie manuelle' }
  ]});
  }
 
@@ -4473,6 +4512,105 @@ function initStrategie() {
  renderStrategie();
 }
 
+// ===== Pourcentages hors ETF choisis par l'utilisateur (à redemander à chaque anniversaire) =====
+var _repVals = {}, _repItems = [], _repCible = 0;
+function repartItems() {
+ var out = [];
+ if (actifCoche('scpi')) out.push({ k:'scpi', label:'🏢 SCPI' });
+ if (actifCoche('crowd')) out.push({ k:'crowd', label:'🏗️ Crowdfunding' });
+ if (actifCoche('pe')) out.push({ k:'pe', label:'💼 Private Equity' });
+ if (actifCoche('or')) out.push({ k:'or', label:'🥇 Or / matières premières' });
+ if (actifCoche('sec') && actifLiens('sec').filter(envActive).some(function(k){ return k === 'av1' || k === 'av2'; })) out.push({ k:'fonds', label:'🏦 Fonds euros (assurance-vie)' });
+ return out;
+}
+function repartCibleReste() {
+ var c = calcCibles(true);
+ return actifCoche('etf') ? Math.round((1 - c.pctRegle) * 1000) / 10 : 100;
+}
+function repartDefauts(items, cible) {
+ var sauv = DB.repartAutres; DB.repartAutres = null;
+ var c = calcCibles(true);
+ DB.repartAutres = sauv;
+ var base = { scpi:c.pctSCPI, crowd:c.pctCrowd, pe:c.pctPE, or:c.pctOr, fonds:c.pctFonds };
+ var prev = sauv && sauv.pcts;
+ if (prev) base = { scpi:+prev.scpi||0, crowd:+prev.crowd||0, pe:+prev.pe||0, or:+prev.or||0, fonds:+prev.fonds||0 };
+ var somme = 0; items.forEach(function(i){ somme += base[i.k] || 0; });
+ var out = {}, tot = 0, cibleI = Math.round(cible);
+ items.forEach(function(i){ var v = somme > 0 ? Math.round((base[i.k] || 0) / somme * cibleI) : Math.round(cibleI / items.length); out[i.k] = v; tot += v; });
+ if (items.length) { var imax = items[0].k; items.forEach(function(i){ if (out[i.k] > out[imax]) imax = i.k; }); out[imax] += cibleI - tot; }
+ return out;
+}
+function ouvrirRepart(auto) {
+ _repItems = repartItems();
+ if (!_repItems.length) { toast('Cochez d\'abord des actifs dans ⚙️ Paramètres', 'var(--orange)'); return; }
+ _repCible = repartCibleReste();
+ _repVals = repartDefauts(_repItems, _repCible);
+ var c = calcCibles(true), r = DB.repartAutres;
+ var agel = (Math.round(c.age * 10) / 10).toString().replace('.', ',');
+ var intro = 'Les ETF actions suivent la règle 110 − âge : ' + Math.round(c.pctRegle * 100) + ' % à ' + agel + ' ans. Répartissez les ' + (Math.round(_repCible * 10) / 10).toString().replace('.', ',') + ' % restants entre vos autres actifs.';
+ if (auto && r && r.age != null) intro = '🎂 Votre âge a changé (' + (Math.round(r.age * 10) / 10).toString().replace('.', ',') + ' → ' + agel + ' ans). ' + intro;
+ document.getElementById('repart-intro').textContent = intro;
+ renderRepart();
+ ouvrirModal('modal-repart');
+}
+function renderRepart() {
+ var h = '';
+ _repItems.forEach(function(i){
+  h += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="flex:1;font-size:12px">' + i.label + '</span>'
+   + '<input type="number" id="repart-' + i.k + '" min="0" max="100" step="0.5" value="' + _repVals[i.k] + '" oninput="majTotalRepart()" style="width:80px;text-align:right"> %</div>';
+ });
+ document.getElementById('repart-champs').innerHTML = h;
+ majTotalRepart();
+}
+function lireRepart() {
+ var v = {}, tot = 0;
+ _repItems.forEach(function(i){ var x = parseFloat((document.getElementById('repart-' + i.k) || {}).value); if (isNaN(x) || x < 0) x = 0; v[i.k] = x; tot += x; });
+ return { v:v, tot:tot };
+}
+function majTotalRepart() {
+ var r = lireRepart();
+ var ecart = Math.round((_repCible - r.tot) * 10) / 10;
+ var ok = Math.abs(ecart) <= 0.5;
+ var el = document.getElementById('repart-total');
+ if (el) {
+  el.style.color = ok ? 'var(--green)' : 'var(--orange)';
+  el.textContent = 'Total : ' + (Math.round(r.tot * 10) / 10).toString().replace('.', ',') + ' % sur ' + (Math.round(_repCible * 10) / 10).toString().replace('.', ',') + ' %' + (ok ? ' ✅' : (ecart > 0 ? ' — il reste ' + ecart.toString().replace('.', ',') + ' % à répartir' : ' — ' + Math.abs(ecart).toString().replace('.', ',') + ' % en trop'));
+ }
+}
+function validerRepart() {
+ var r = lireRepart();
+ if (Math.abs(_repCible - r.tot) > 0.5) { toast('Le total doit faire ' + (Math.round(_repCible * 10) / 10).toString().replace('.', ',') + ' %', 'var(--orange)'); return; }
+ var pcts = { scpi:0, crowd:0, pe:0, or:0, fonds:0 };
+ Object.keys(r.v).forEach(function(k){ pcts[k] = r.v[k]; });
+ DB.repartAutres = { age: calcCibles(true).age, pcts: pcts, date: new Date().toISOString().slice(0, 10) };
+ save(); sauvegarderFirebase();
+ fermerModal('modal-repart');
+ toast('Pourcentages enregistrés');
+ try { renderStrategie(); } catch(e) {}
+ try { var pi = document.getElementById('page-investissement'); if (pi && pi.style.display !== 'none') renderInvest(); } catch(e) {}
+}
+function fermerRepart() { window._repartPlusTard = true; fermerModal('modal-repart'); }
+function verifierRepartAutres() {
+ if (window._repartPlusTard || !DB.dateNaissance) return;
+ if (document.querySelector('.modal-bg.show')) return;
+ var c = calcCibles(true), r = DB.repartAutres;
+ if (r && r.age != null && Math.abs(r.age - c.age) < 0.01) return;
+ if (!repartItems().length) return;
+ ouvrirRepart(true);
+}
+function htmlRepartPanel() {
+ var r = DB.repartAutres, items = repartItems();
+ var h = '<div class="panel mb12"><div class="panel-title">🎚️ Mes pourcentages hors ETF</div><div style="margin-top:8px;font-size:11px;color:var(--muted)">';
+ if (r && r.pcts) {
+  var parts = items.map(function(i){ return i.label + ' <b style="color:var(--text)">' + (+r.pcts[i.k] || 0).toString().replace('.', ',') + ' %</b>'; });
+  h += parts.join(' · ') + '<br>Choisis à ' + (Math.round(r.age * 10) / 10).toString().replace('.', ',') + ' ans. La question vous sera reposée à chaque anniversaire.';
+ } else {
+  h += 'Répartition automatique pour le moment. Choisissez vos propres pourcentages : les ETF actions gardent la règle 110 − âge.';
+ }
+ h += '</div><div style="margin-top:10px"><button class="btn btn-ghost" style="font-size:11px" onclick="ouvrirRepart()">🎚️ ' + (r && r.pcts ? 'Modifier' : 'Choisir') + ' mes pourcentages</button></div></div>';
+ return h;
+}
+
 function renderStrategie() {
  renderActifsChoix();
  var obj = document.getElementById('strat-objectif') ? document.getElementById('strat-objectif').value : 'retraite';
@@ -4518,13 +4656,12 @@ function renderStrategie() {
  var pCrowd = Math.round(_cStrat2.pctCrowd * 100);
  var pPE = Math.round(_cStrat2.pctPE * 100);
  var pOr = Math.round(_cStrat2.pctOr * 100);
- var pEpSec = Math.round(_cStrat2.pctEpargneSec * 100);
+ var pEpSec = Math.round(_cStrat2.pctFonds * 100); // fonds euros (le Livret A n'a pas de %)
  // ETF actions = règle 110−âge (âge moyen du couple) ; le reste est réparti en 13/5/10/5/3 à l'échelle.
  // On force le total à 100 % en absorbant l'arrondi sur la ligne ETF.
- var pOblig = Math.round((_cStrat2.pctOblig || 0) * 100);
- var pETFtotal = 100 - pSCPI - pCrowd - pPE - pOr - pEpSec - pOblig;
+  var pETFtotal = 100 - pSCPI - pCrowd - pPE - pOr - pEpSec;
  var pPEA = Math.round(pETFtotal * 0.95); // 95% des ETF en PEA (Tech 5% en CTO)
- var pCTO = pETFtotal - pPEA + pOr;      // 5% ETF Tech + Or en CTO
+ var pCTO = pETFtotal - pPEA;      // 5% ETF Tech en CTO (l'or est une ligne à part)
  // Répartition interne ETF (110-âge pour le total, sous-répartition fixe)
  var etfSousDetail = 'USA large caps 55% · Europe 22% · Émergents 13% · Small caps US 5%. Exonéré IR après 5 ans. Règle 110−âge'+(_cStrat2.age2 !== null ? ' (âge moyen du couple : '+(Math.round(_cStrat2.age*10)/10).toString().replace('.',',')+' ans)' : ' ('+_cStrat2.age+' ans)')+' : '+pETFtotal+'% actions.';
  strategies.push({ rang:1, icon:'📈', nom:'ETF Actions — PEA', enveloppe:'PEA ('+labelPEA()+')', detail:etfSousDetail, pct:pPEA, color:'var(--blue)', actif:'etf', sousRepartition:[
@@ -4533,13 +4670,16 @@ function renderStrategie() {
   { label:'🌏 Émergents',       pct:13 },
   { label:'📉 Small caps US',   pct: 5 }
  ]});
- strategies.push({ rang:2, icon:'💻', nom:'ETF Tech + Or — CTO', enveloppe:'CTO ('+labelCTO()+')', detail:(pOr > 0 ? 'ETF Tech (IA) 5% + Or/matières premières. Flat tax 31,4%.' : 'ETF Tech (IA) 5%. Flat tax 31,4%.'), pct:pCTO, color:'var(--yellow)', actif:'cto' });
+ strategies.push({ rang:2, icon:'💻', nom:'ETF Tech — CTO', enveloppe:'CTO ('+labelCTO()+')', detail:'ETF Tech (IA) 5%. Flat tax 31,4%.', pct:pCTO, color:'var(--yellow)', actif:'cto' });
+ strategies.push({ rang:2, icon:'🥇', nom:'Or / matières premières', enveloppe:'CTO ('+labelCTO()+')', detail:'Diversification et protection contre l\'inflation. Détenu en CTO.', pct:pOr, color:'var(--yellow)', actif:'or' });
  strategies.push({ rang:3, icon:'🏢', nom:'SCPI — '+scpiNPenv, enveloppe:scpiNPenv === 'AV' ? 'Assurance Vie' : 'Direct — min '+scpiMinDirect+'EUR', detail:'Décote 30-40%. Zéro fiscalité. '+scpiNPraison, pct:pSCPI, color:'var(--purple)', actif:'scpi', badge:scpiNPenv === 'AV' ? 'En AV' : 'En direct' });
  strategies.push({ rang:4, icon:'🏗️', nom:'Crowdfunding', enveloppe:labelCrowd(), detail:'Rendement 8-12% brut. Horizon 12-24 mois.', pct:pCrowd, color:'var(--green)', actif:'crowd' });
  strategies.push({ rang:5, icon:'💼', nom:'Private Equity', enveloppe:labelPE(), detail:'Horizon 5-10 ans. Rendement 10-15%.', pct:pPE, color:'var(--orange)', actif:'pe' });
- strategies.push({ rang:6, icon:'🔐', nom:'Épargne sécurité', enveloppe:labelLivret()+' (50%) + Fonds euros AV (50%)', detail:'Cible : 3× dépenses mensuelles. '+labelLivret()+' saisi manuellement. Fonds euros via AV ('+nomContrat1()+' + '+nomContrat2()+'). Redistribué sur SCPI/Crowd/PE une fois cible atteinte.', pct:pEpSec, color:'var(--blue)', actif:'livretA' });
- if (pOblig > 0) strategies.push({ rang:7, icon:'🧾', nom:'Obligations — ETF obligataires', enveloppe:labelObligEnv(), detail:'Part prise sur la partie hors actions (SCPI, crowdfunding, PE, or, sécurité). Ni PEA ni livret : AV ou CTO uniquement.', pct:pOblig, color:'var(--green)', actif:'oblig' });
+ var _lsec = actifLiens('sec').filter(envActive);
+ var _avSec = _lsec.filter(function(k){ return k === 'av1' || k === 'av2'; });
+ if (_avSec.length) strategies.push({ rang:7, icon:'🏦', nom:'Fonds euros — assurance-vie', enveloppe:_avSec.map(envLabel).join(' / '), detail:'Déjà une poche obligataire, d\'où l\'absence d\'ETF obligataires. Fonds euros via AV ('+nomContrat1()+' + '+nomContrat2()+').', pct:pEpSec, color:'var(--blue)', actif:'fondsEuro' });
  strategies = strategies.filter(function(st){ return st.pct > 0; });
+ if (actifCoche('sec') && _lsec.indexOf('livretA') >= 0) strategies.push({ rang:0, icon:'🔐', nom:'Livret A — épargne de précaution', enveloppe:labelLivret(), detail:'50 € par mois pris sur la somme à investir, tant que la cible (3× dépenses mensuelles) n\'est pas atteinte.', pct:0, montantFixe:'50 €/mois', color:'var(--blue)', actif:'livretA' });
  strategies.forEach(function(st, i){ st.rang = i + 1; });
  } else if (obj === 'revenus') {
  strategies = [
@@ -4579,10 +4719,11 @@ function renderStrategie() {
  var totalPct = strategies.reduce(function(s,st){ return s + st.pct; }, 0);
  if (totalPct > 0 && totalPct !== 100) {
  var diff = 100 - totalPct;
- strategies[strategies.length-1].pct += diff;
+ var _cible = strategies.filter(function(x){ return !x.montantFixe; });
+ if (_cible.length) _cible[_cible.length-1].pct += diff;
  }
 
- var html = '';
+ var html = htmlRepartPanel();
 
  var objLabels = { retraite:'Préparer la retraite', revenus:'Générer des revenus', capital:'Constituer un capital', fiscalite:'Réduire la fiscalité', transmission:'Transmettre le patrimoine' };
  html += '<div style="background:var(--bg3);border-radius:8px;padding:12px;margin-bottom:12px;font-size:11px">'
@@ -4615,7 +4756,7 @@ function renderStrategie() {
  +'<div style="display:flex;justify-content:space-between;align-items:center">'
  +'<span style="font-weight:700;color:'+s.color+'">'+s.rang+'. '+s.nom+'</span>'
  +(s.badge?'<span style="font-size:9px;background:'+s.color+';color:#fff;padding:2px 6px;border-radius:10px">'+s.badge+'</span>':'')
- +'<span style="font-size:18px;font-weight:800;color:'+s.color+'">'+s.pct+'%</span>'
+ +'<span style="font-size:18px;font-weight:800;color:'+s.color+'">'+(s.montantFixe ? s.montantFixe : s.pct+'%')+'</span>'
  +'</div>'
  +'<div style="font-size:10px;color:var(--blue);margin:2px 0">📍 '+s.enveloppe+'</div>'
  +'<div style="font-size:11px;color:var(--muted);margin-top:4px">'+s.detail+'</div>'
@@ -4637,7 +4778,7 @@ function renderStrategie() {
 
 function adapterEnvLignes(lignes) {
  // Les textes « enveloppe » suivent les enveloppes choisies pour chaque actif dans ⚙️ Paramètres
- var CL = { etf:'etf', cto:'or', scpi:'scpi', crowd:'crowd', pe:'pe', fonds:'sec', livretA:'sec' };
+ var CL = { etf:'etf', cto:'etf', or:'or', scpi:'scpi', crowd:'crowd', pe:'pe', fonds:'sec' };
  lignes.forEach(function(l){
   var id = CL[l.actif];
   if (!id || !DB.actifsLiens || !Array.isArray(DB.actifsLiens[id])) return;
@@ -4659,7 +4800,7 @@ function adapterEnvLignes(lignes) {
 }
 
 function appliquerActifsAuxLignes(lignes) {
- var CL = { etf:'etf', cto:'etf', scpi:'scpi', crowd:'crowd', pe:'pe', fonds:'sec', livretA:'sec' };
+ var CL = { etf:'etf', cto:'etf', or:'or', scpi:'scpi', crowd:'crowd', pe:'pe', fonds:'sec', fondsEuro:'sec', livretA:'sec' };
  var out = lignes.filter(function(l){ var c = CL[l.actif]; return !c || actifCoche(c); });
  if (out.length === 0) out = lignes.slice();
  var tot = out.reduce(function(a,l){ return a + l.pct; }, 0);
@@ -4753,11 +4894,13 @@ function appliquerStrategieInvest() {
  var strats = DB.strategieProfil.strategies;
  var etf = strats.find(function(s){ return s.actif==='etf'; });
  var cto = strats.find(function(s){ return s.actif==='cto'; });
+ var orL = strats.find(function(s){ return s.actif==='or'; });
  var scpi = strats.find(function(s){ return s.actif==='scpi'; });
  var crowd = strats.find(function(s){ return s.actif==='crowd'; });
  var pe = strats.find(function(s){ return s.actif==='pe'; });
  var fonds = strats.find(function(s){ return s.actif==='fonds'; });
  var la = strats.find(function(s){ return s.actif==='livretA'; });
+ var fe = strats.find(function(s){ return s.actif==='fondsEuro'; });
  var ob = strats.find(function(s){ return s.actif==='oblig'; });
  var totalPct = strats.reduce(function(s,st){ return s+st.pct; }, 0);
  function dflt(id, v) { return actifCoche(id) ? v : 0; }
@@ -4767,8 +4910,9 @@ function appliquerStrategieInvest() {
  scpi: scpi ? scpi.pct/totalPct : dflt('scpi', 0.18),
  crowd: crowd ? crowd.pct/totalPct : dflt('crowd', 0.11),
  pe: pe ? pe.pct/totalPct : dflt('pe', 0.04),
- or: cto ? cto.pct/totalPct : dflt('or', 0.05),
- fonds: fonds ? fonds.pct/totalPct : dflt('sec', 0.03),
+ or: orL ? orL.pct/totalPct : dflt('or', 0.05),
+ fonds: fe ? fe.pct/totalPct : (fonds ? fonds.pct/totalPct : dflt('sec', 0.03)),
+ epargneSec: 0,
  oblig: ob ? ob.pct/totalPct : 0,
  };
  save();
