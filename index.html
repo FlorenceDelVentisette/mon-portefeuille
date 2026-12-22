@@ -4804,11 +4804,10 @@ function renderStrategie() {
  strategies.forEach(function(st, i){ st.rang = i + 1; });
  } else if (obj === 'revenus') {
  strategies = [
- { rang:1, icon:'🏢', nom:'SCPI pleine propriété — AV', enveloppe:nomContrat1(), detail:'Loyers mensuels. Fiscalité AV après 8 ans (7,5%+PS (18,6%)). Abattement 9 200€/an couple.', pct:35, color:'var(--purple)', actif:'scpi' },
- { rang:2, icon:'🏗️', nom:'Crowdfunding immobilier', enveloppe:labelCrowd(), detail:'Intérêts réguliers 8-12%. Capital remboursé à terme. Diversifier sur 5+ projets.', pct:25, color:'var(--green)', actif:'crowd' },
- { rang:3, icon:'📈', nom:'ETF dividendes — CTO', enveloppe:'CTO ('+labelCTO()+')', detail:'ETF à dividendes pour revenus réguliers. Flat tax 31,4%. Réinvestir ou percevoir.', pct:20, color:'var(--yellow)', actif:'cto' },
- { rang:4, icon:'💼', nom:'Private Equity — distributions', enveloppe:labelPE(), detail:'Certains fonds distribuent des revenus annuels. Vérifier la politique de distribution.', pct:10, color:'var(--orange)', actif:'pe' },
- { rang:5, icon:'🏦', nom:'Fond euros — Sécurité', enveloppe:nomContrat2(), detail:'Capital garanti. Rendement 3-4%. Disponible à tout moment.', pct:10, color:'var(--muted)', actif:'fonds' },
+ { rang:1, icon:'🏢', nom:'SCPI pleine propriété — AV', enveloppe:nomContrat1(), detail:'Loyers mensuels. Fiscalité AV après 8 ans (7,5%+PS (18,6%)). Abattement 9 200€/an couple.', pct:44, color:'var(--purple)', actif:'scpi' },
+ { rang:2, icon:'🏗️', nom:'Crowdfunding immobilier', enveloppe:labelCrowd(), detail:'Intérêts réguliers 8-12%. Capital remboursé à terme. Diversifier sur 5+ projets.', pct:31, color:'var(--green)', actif:'crowd' },
+ { rang:3, icon:'💼', nom:'Private Equity — distributions', enveloppe:labelPE(), detail:'Certains fonds distribuent des revenus annuels. Vérifier la politique de distribution.', pct:12, color:'var(--orange)', actif:'pe' },
+ { rang:4, icon:'🏦', nom:'Fond euros — Sécurité', enveloppe:nomContrat2(), detail:'Capital garanti. Rendement 3-4%. Disponible à tout moment.', pct:13, color:'var(--muted)', actif:'fonds' },
  ];
  } else if (obj === 'capital') {
  strategies = [
@@ -4824,6 +4823,12 @@ function renderStrategie() {
  { rang:3, icon:'🛡️', nom:'AV — abattement annuel', enveloppe:nomContrat1()+' + '+nomContrat2(), detail:'Abattement 9 200€/an couple après 8 ans. Utiliser chaque année pour retrait optimisé.', pct:20, color:'var(--green)', actif:'fonds' },
  { rang:4, icon:'🏗️', nom:'Crowdfunding — dispense précompte', enveloppe:labelCrowd(), detail:'RFR < 50 000€ couple → dispense de précompte. Formulaire 2041-E avant le 30/11.', pct:10, color:'var(--orange)', actif:'crowd' },
  ];
+ if (tmi >= 30) {
+  var _pf = { scpi:25, etf:35, fonds:15, crowd:10 };
+  strategies.forEach(function(x){ if (_pf[x.actif] !== undefined) x.pct = _pf[x.actif]; });
+  strategies.unshift({ rang:1, icon:'🏦', nom:'PER — déduction des versements', enveloppe:'PER', detail:'Versements déductibles du revenu : intéressant à partir d\'une TMI de 30 % (idéal 41 % ou 45 %). Réinvestir aussitôt l\'économie d\'impôt.', pct:15, color:'var(--red)', actif:'per', badge:'🔑 TMI '+tmi+' %' });
+  strategies.forEach(function(x,k){ x.rang = k+1; });
+ }
  } else if (obj === 'transmission') {
  strategies = [
  { rang:1, icon:'🛡️', nom:'AV — clauses nominatives', enveloppe:nomContrat1()+' + '+nomContrat2(), detail:'152 500€ exonérés par bénéficiaire. Nommer prénom + nom + date de naissance. Verser avant 70 ans.', pct:35, color:'var(--purple)', actif:'fonds', badge:'🏆 Priorité 1' },
