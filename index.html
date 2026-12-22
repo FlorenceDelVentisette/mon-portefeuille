@@ -691,7 +691,10 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
 <!-- Modal composition d'un actif -->
 <div class="modal-bg" id="modal-repart">
  <div class="modal" style="max-width:520px;width:95%">
- <h3>🎚️ Mes pourcentages hors ETF</h3>
+ <h3>🎚️ Règle ETF et pourcentages</h3>
+ <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;flex-wrap:wrap">📈 Part des ETF actions :
+ <select id="repart-regle-type" onchange="changerRegleETF()"><option value="100">100 − âge</option><option value="110">110 − âge</option><option value="120">120 − âge</option><option value="fixe">Pourcentage fixe</option></select>
+ <input type="number" id="repart-regle-fixe" min="0" max="100" step="1" style="width:70px;text-align:right;display:none" onchange="changerRegleETF()"><span id="repart-regle-pc" style="display:none">%</span></div>
  <div id="repart-intro" class="c-muted" style="font-size:11px;margin-bottom:10px"></div>
  <div id="repart-champs"></div>
  <div id="repart-total" style="font-size:12px;font-weight:700;margin-top:10px"></div>
@@ -854,6 +857,11 @@ function labelPEA() { return DB.nomPEA || 'Trade Republic'; }
 function labelCTO() { return DB.nomCTO || 'Trade Republic'; }
 function labelCrowd() { return DB.nomCrowd || 'La Première Brique'; }
 function labelPE() { return DB.nomPE || 'Fonds PE'; }
+function regleETFLibelle() {
+ var r = DB.regleETF;
+ if (r && r.type === 'fixe') return 'pourcentage fixe (' + (+r.fixe || 0) + ' %)';
+ return ((r && +r.constante) || 110) + ' − âge';
+}
 function montantMensuelLivretA() { var v = DB.montantLivretA; return (v != null && !isNaN(+v) && +v >= 0) ? +v : 50; }
 function labelLivret() { return DB.nomLivret || 'Livret A'; }
 
@@ -924,6 +932,7 @@ function validerImport() {
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.montantLivretA !== undefined) DB.montantLivretA = parsed.montantLivretA;
+ if (parsed.regleETF !== undefined) DB.regleETF = parsed.regleETF;
  if (parsed.tickers) DB.tickers = parsed.tickers;
  if (parsed.fiscal) DB.fiscal = parsed.fiscal;
  if (parsed.prixLive) DB.prixLive = parsed.prixLive;
@@ -948,6 +957,7 @@ function validerImport() {
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.montantLivretA !== undefined) DB.montantLivretA = parsed.montantLivretA;
+ if (parsed.regleETF !== undefined) DB.regleETF = parsed.regleETF;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
  if (parsed.transDateAvenir !== undefined) DB.transDateAvenir = parsed.transDateAvenir;
@@ -1048,6 +1058,7 @@ function chargerFirebase() {
  if (parsed.tauxInvest !== undefined) DB.tauxInvest = parsed.tauxInvest;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.montantLivretA !== undefined) DB.montantLivretA = parsed.montantLivretA;
+ if (parsed.regleETF !== undefined) DB.regleETF = parsed.regleETF;
  if (parsed.tickers) DB.tickers = parsed.tickers;
  if (parsed.fiscal) DB.fiscal = parsed.fiscal;
  if (parsed.prixLive) DB.prixLive = parsed.prixLive;
@@ -1072,6 +1083,7 @@ function chargerFirebase() {
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
  if (parsed.cibleLivretA !== undefined) DB.cibleLivretA = parsed.cibleLivretA;
  if (parsed.montantLivretA !== undefined) DB.montantLivretA = parsed.montantLivretA;
+ if (parsed.regleETF !== undefined) DB.regleETF = parsed.regleETF;
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
  if (parsed.transDateAvenir !== undefined) DB.transDateAvenir = parsed.transDateAvenir;
@@ -1250,6 +1262,7 @@ var DB = {
  tauxInvest: 6,
  cibleLivretA: null,
  montantLivretA: 50,
+ regleETF: null,
  fiscal: { rfr: 50000, parts: 2.5, dateOuvAV: null, dateOuvAV1: null, dateOuvAV2: null, dateOuvPEA: null },
  tickers: {}, // nom ETF -> ticker Google Finance
  fraisBourse: 3.64, // frais de courtage inclus dans le coût d'achat Sheets // valeur exacte Sheets
@@ -2545,11 +2558,13 @@ function calcCibles(sansFige) {
  if (age1 === null) age1 = DB.simulateur && DB.simulateur.age ? +DB.simulateur.age : 35;
  var age2 = ageDepuisDate(DB.dateNaissance2);
  var age = age2 !== null ? (age1 + age2) / 2 : age1;
- var pctActions = Math.min(0.90, Math.max(0.10, (110 - age) / 100));
+ var _rg = DB.regleETF || {};
+ var _fixe = _rg.type === 'fixe';
+ var pctActions = _fixe ? Math.min(1, Math.max(0, (+_rg.fixe || 0) / 100)) : Math.min(0.90, Math.max(0.10, ((+_rg.constante || 110) - age) / 100));
  // Ajustement selon tolérance au risque (±10%)
  var risqueStrat = DB.strategieProfil ? DB.strategieProfil.risque : 'moyen';
- if (risqueStrat === 'faible') pctActions = Math.max(0.10, pctActions - 0.10);
- if (risqueStrat === 'eleve')  pctActions = Math.min(0.90, pctActions + 0.10);
+ if (!_fixe && risqueStrat === 'faible') pctActions = Math.max(0.10, pctActions - 0.10);
+ if (!_fixe && risqueStrat === 'eleve')  pctActions = Math.min(0.90, pctActions + 0.10);
  // Pourcentages absolus (en % du patrimoine total)
  // Part non-actions = 1 - pctActions, répartie dans les proportions de référence 13/5/10/5/3 (36 %)
  var _k = (1 - pctActions) / 0.36;
@@ -3130,7 +3145,7 @@ function renderInvest() {
  document.getElementById('invest-kpis').innerHTML=
  '<div class="kpi"><div class="kl">CA '+MOIS[m]+'</div><div class="kv c-blue">'+fmt(CA)+'</div></div>'+
  '<div class="kpi"><div class="kl">À investir (<span id="taux-invest-val">'+(DB.tauxInvest||6)+'</span>% CA) <button class="btn btn-ghost" style="font-size:9px;padding:1px 5px;margin-left:4px" onclick="majTauxInvest()">✏️</button></div><div class="kv c-purple">'+fmt(budgetBrut)+'</div></div>'+
- '<div class="kpi"><div class="kl">'+(DB.strategiePcts ? 'Stratégie personnalisée' : 'Règle 110−âge ('+(age2lbl)+')'+(risqueStrat!=='moyen'?' · risque '+(risqueStrat==='faible'?'faible −10%':'élevé +10%'):''))+'</div><div class="kv c-blue">'+Math.round(pctActions*100)+'% actions · '+Math.round((1-pctActions)*100)+'% sécurité</div></div>'+
+ '<div class="kpi"><div class="kl">'+(DB.strategiePcts ? 'Stratégie personnalisée' : 'Règle '+regleETFLibelle()+' ('+(age2lbl)+')'+(risqueStrat!=='moyen'?' · risque '+(risqueStrat==='faible'?'faible −10%':'élevé +10%'):''))+'</div><div class="kv c-blue">'+Math.round(pctActions*100)+'% actions · '+Math.round((1-pctActions)*100)+'% sécurité</div></div>'+
  '<div class="kpi"><div class="kl">Budget net (hors épargne sécurité)</div><div class="kv c-green">'+fmt(budget)+'</div></div>'+
  '<div class="kpi"><div class="kl">Épargne sécurité ce mois</div><div class="kv '+(!cibleAtteinte?'c-orange':'c-green')+'">'+(!cibleAtteinte?fmt(versementSecurite)+' (cible non atteinte)':'✅ Cible atteinte — Livret A arrêté')+'</div></div>'+
  '<div class="kpi"><div class="kl">AV Karine — Split stratégie (SCPI/Fond €)</div><div class="kv c-muted">'+splitKarinePct+'% / '+(100-splitKarinePct)+'%</div></div>';
@@ -3812,7 +3827,7 @@ function majInfoAgeMoyen() {
  var c = calcCibles();
  var el = document.getElementById('age-moyen-info');
  if (el) el.textContent = c.age2 !== null
-  ? '→ âge moyen du couple : '+(Math.round(c.age*10)/10).toString().replace('.',',')+' ans · '+Math.round(c.pctActions*100)+' % d\'actions (110 − âge)'
+  ? '→ âge moyen du couple : '+(Math.round(c.age*10)/10).toString().replace('.',',')+' ans · '+Math.round(c.pctActions*100)+' % d\'actions ('+regleETFLibelle()+')'
   : '(sans cette date, seul votre âge est utilisé)';
 }
 
@@ -4085,7 +4100,7 @@ function simUpdate() {
  '<h3>📈 Phase 1 — Accumulation ('+age+' → '+(age+phase1)+' ans)</h3>'+
  '<ul style="margin:8px 0;padding-left:18px;font-size:11px;color:var(--muted);line-height:1.8">'+
  '<li>Investir <strong style="color:var(--green)">'+fmt(epargneTotal)+'/mois</strong> ('+fmt(epargneAnnuelle)+'/an)</li>'+
- '<li>Répartition : <strong>'+pctActionsPct+'% ETF actions</strong> (règle 110−âge) / <strong>'+pctSecuritePct+'% sécurité</strong></li>'+
+ '<li>Répartition : <strong>'+pctActionsPct+'% ETF actions</strong> (règle '+regleETFLibelle()+') / <strong>'+pctSecuritePct+'% sécurité</strong></li>'+
  '<li>Priorité PEA : maximiser les versements (plafond 150 000€)</li>'+
  '<li>AV : alimenter Spirit 2 (SCPI + fond euros) et Avenir 2 (ETF)</li>'+
  '<li>Livret A : maintenir epargne de precaution (3x depenses moyennes)</li>'+
@@ -4095,7 +4110,7 @@ function simUpdate() {
  '<h3>🔄 Phase 2 — Rééquilibrage ('+(age+phase1)+' → '+(age+phase1+phase2)+' ans)</h3>'+
  '<ul style="margin:8px 0;padding-left:18px;font-size:11px;color:var(--muted);line-height:1.8">'+
  '<li>Continuer épargne, ajuster selon revenus</li>'+
- '<li>Réduire progressivement la part actions (règle 110-âge automatique)</li>'+
+ '<li>Réduire progressivement la part actions (selon la règle choisie : '+regleETFLibelle()+')</li>'+
  '<li>Augmenter SCPI et fonds euros pour sécuriser</li>'+
  '<li>Commencer donations aux enfants (abattement 100 000€/enfant/15 ans)</li>'+
  '<li>Vérifier clauses bénéficiaires AV</li>'+
@@ -4524,7 +4539,42 @@ function initStrategie() {
 }
 
 // ===== Pourcentages hors ETF choisis par l'utilisateur (à redemander à chaque anniversaire) =====
-var _repVals = {}, _repItems = [], _repCible = 0;
+var _repVals = {}, _repItems = [], _repCible = 0, _repAuto = false;
+function majRegleChamps() {
+ var r = DB.regleETF || {};
+ var sel = document.getElementById('repart-regle-type'), inp = document.getElementById('repart-regle-fixe');
+ if (!sel || !inp) return;
+ sel.value = r.type === 'fixe' ? 'fixe' : String(+r.constante || 110);
+ inp.value = r.type === 'fixe' ? (+r.fixe || 0) : Math.round(calcCibles(true).pctRegle * 100);
+ inp.style.display = r.type === 'fixe' ? '' : 'none';
+ var pc = document.getElementById('repart-regle-pc'); if (pc) pc.style.display = r.type === 'fixe' ? '' : 'none';
+}
+function majIntroRepart() {
+ var c = calcCibles(true), r = DB.repartAutres;
+ var agel = (Math.round(c.age * 10) / 10).toString().replace('.', ',');
+ var fx = (DB.regleETF && DB.regleETF.type === 'fixe');
+ var intro = 'Les ETF actions suivent la règle « ' + regleETFLibelle() + ' » : ' + Math.round(c.pctRegle * 100) + ' %' + (fx ? '' : ' à ' + agel + ' ans') + '. Répartissez les ' + (Math.round(_repCible * 10) / 10).toString().replace('.', ',') + ' % restants entre vos autres actifs.';
+ if (_repAuto && !fx && r && r.age != null) intro = '🎂 Votre âge a changé (' + (Math.round(r.age * 10) / 10).toString().replace('.', ',') + ' → ' + agel + ' ans). ' + intro;
+ var el = document.getElementById('repart-intro'); if (el) el.textContent = intro;
+}
+function changerRegleETF() {
+ var sel = document.getElementById('repart-regle-type'), inp = document.getElementById('repart-regle-fixe');
+ if (!sel) return;
+ if (sel.value === 'fixe') {
+  var v = parseFloat(inp.value); if (isNaN(v) || v < 0) v = 0; if (v > 100) v = 100;
+  DB.regleETF = { type:'fixe', fixe:v };
+ } else {
+  DB.regleETF = { type:'age', constante:+sel.value };
+ }
+ save(); sauvegarderFirebase();
+ var ancien = _repVals;
+ _repCible = repartCibleReste();
+ _repVals = repartDefauts(_repItems, _repCible);
+ majRegleChamps();
+ majIntroRepart();
+ renderRepart();
+ try { renderStrategie(); } catch(e) {}
+}
 function repartItems() {
  var out = [];
  if (actifCoche('scpi')) out.push({ k:'scpi', label:'🏢 SCPI' });
@@ -4556,11 +4606,9 @@ function ouvrirRepart(auto) {
  if (!_repItems.length) { toast('Cochez d\'abord des actifs dans ⚙️ Paramètres', 'var(--orange)'); return; }
  _repCible = repartCibleReste();
  _repVals = repartDefauts(_repItems, _repCible);
- var c = calcCibles(true), r = DB.repartAutres;
- var agel = (Math.round(c.age * 10) / 10).toString().replace('.', ',');
- var intro = 'Les ETF actions suivent la règle 110 − âge : ' + Math.round(c.pctRegle * 100) + ' % à ' + agel + ' ans. Répartissez les ' + (Math.round(_repCible * 10) / 10).toString().replace('.', ',') + ' % restants entre vos autres actifs.';
- if (auto && r && r.age != null) intro = '🎂 Votre âge a changé (' + (Math.round(r.age * 10) / 10).toString().replace('.', ',') + ' → ' + agel + ' ans). ' + intro;
- document.getElementById('repart-intro').textContent = intro;
+ _repAuto = !!auto;
+ majRegleChamps();
+ majIntroRepart();
  renderRepart();
  ouvrirModal('modal-repart');
 }
@@ -4605,20 +4653,20 @@ function verifierRepartAutres() {
  if (window._repartPlusTard || !DB.dateNaissance) return;
  if (document.querySelector('.modal-bg.show')) return;
  var c = calcCibles(true), r = DB.repartAutres;
- if (r && r.age != null && Math.abs(r.age - c.age) < 0.01) return;
+ if (r && ((DB.regleETF && DB.regleETF.type === 'fixe') || (r.age != null && Math.abs(r.age - c.age) < 0.01))) return;
  if (!repartItems().length) return;
  ouvrirRepart(true);
 }
 function htmlRepartPanel() {
  var r = DB.repartAutres, items = repartItems();
- var h = '<div class="panel mb12"><div class="panel-title">🎚️ Mes pourcentages hors ETF</div><div style="margin-top:8px;font-size:11px;color:var(--muted)">';
+ var h = '<div class="panel mb12"><div class="panel-title">🎚️ Règle ETF et pourcentages</div><div style="margin-top:8px;font-size:11px;color:var(--muted)">'+'Règle ETF actions : <b style="color:var(--text)">'+regleETFLibelle()+'</b><br>';
  if (r && r.pcts) {
   var parts = items.map(function(i){ return i.label + ' <b style="color:var(--text)">' + (+r.pcts[i.k] || 0).toString().replace('.', ',') + ' %</b>'; });
   h += parts.join(' · ') + '<br>Choisis à ' + (Math.round(r.age * 10) / 10).toString().replace('.', ',') + ' ans. La question vous sera reposée à chaque anniversaire.';
  } else {
-  h += 'Répartition automatique pour le moment. Choisissez vos propres pourcentages : les ETF actions gardent la règle 110 − âge.';
+  h += 'Répartition automatique pour le moment. Choisissez vos propres pourcentages : les ETF actions gardent la règle ' + regleETFLibelle() + '.';
  }
- h += '</div><div style="margin-top:10px"><button class="btn btn-ghost" style="font-size:11px" onclick="ouvrirRepart()">🎚️ ' + (r && r.pcts ? 'Modifier' : 'Choisir') + ' mes pourcentages</button></div></div>';
+ h += '</div><div style="margin-top:10px"><button class="btn btn-ghost" style="font-size:11px" onclick="ouvrirRepart()">🎚️ ' + (r && r.pcts ? 'Modifier' : 'Choisir') + ' la règle ETF et mes pourcentages</button></div></div>';
  return h;
 }
 
@@ -4674,7 +4722,7 @@ function renderStrategie() {
  var pPEA = Math.round(pETFtotal * 0.95); // 95% des ETF en PEA (Tech 5% en CTO)
  var pCTO = pETFtotal - pPEA;      // 5% ETF Tech en CTO (l'or est une ligne à part)
  // Répartition interne ETF (110-âge pour le total, sous-répartition fixe)
- var etfSousDetail = 'USA large caps 55% · Europe 22% · Émergents 13% · Small caps US 5%. Exonéré IR après 5 ans. Règle 110−âge'+(_cStrat2.age2 !== null ? ' (âge moyen du couple : '+(Math.round(_cStrat2.age*10)/10).toString().replace('.',',')+' ans)' : ' ('+_cStrat2.age+' ans)')+' : '+pETFtotal+'% actions.';
+ var etfSousDetail = 'USA large caps 55% · Europe 22% · Émergents 13% · Small caps US 5%. Exonéré IR après 5 ans. Règle '+regleETFLibelle()+''+((DB.regleETF && DB.regleETF.type === 'fixe') ? '' : _cStrat2.age2 !== null ? ' (âge moyen du couple : '+(Math.round(_cStrat2.age*10)/10).toString().replace('.',',')+' ans)' : ' ('+_cStrat2.age+' ans)')+' : '+pETFtotal+'% actions.';
  strategies.push({ rang:1, icon:'📈', nom:'ETF Actions — PEA', enveloppe:'PEA ('+labelPEA()+')', detail:etfSousDetail, pct:pPEA, color:'var(--blue)', actif:'etf', sousRepartition:[
   { label:'🇺🇸 USA large caps', pct:55 },
   { label:'🇪🇺 Europe',         pct:22 },
@@ -4747,7 +4795,7 @@ function renderStrategie() {
 
  html += '<div class="panel mb12"><div class="panel-title">📋 Indication de répartition</div>'
  +'<div style="font-size:10px;color:var(--orange);margin-top:6px">⚠️ Simple indication à titre informatif : ce n\'est pas un conseil en investissement.</div>'
- +'<div style="font-size:10px;color:var(--muted);margin-top:4px">'+(obj==='retraite' ? (DB.repartAutres && DB.repartAutres.pcts ? 'ETF actions : règle 110 − âge. Autres actifs : vos pourcentages, modifiables à tout moment avec « 🎚️ Modifier mes pourcentages » plus haut.' : 'ETF actions : règle 110 − âge. Autres actifs : répartition automatique, à remplacer par vos pourcentages avec « 🎚️ Choisir mes pourcentages » plus haut.') : 'Pourcentages types de l\'objectif choisi. Seul l\'objectif « Préparer la retraite » utilise vos propres pourcentages.')+'</div>'
+ +'<div style="font-size:10px;color:var(--muted);margin-top:4px">'+(obj==='retraite' ? (DB.repartAutres && DB.repartAutres.pcts ? 'ETF actions : règle '+regleETFLibelle()+'. Autres actifs : vos pourcentages, modifiables à tout moment avec « 🎚️ Modifier mes pourcentages » plus haut.' : 'ETF actions : règle '+regleETFLibelle()+'. Autres actifs : répartition automatique, à remplacer par vos pourcentages avec « 🎚️ Choisir mes pourcentages » plus haut.') : 'Pourcentages types de l\'objectif choisi. Seul l\'objectif « Préparer la retraite » utilise vos propres pourcentages.')+'</div>'
  +'<div style="margin-top:10px">';
 
  strategies.forEach(function(s) {
