@@ -2313,8 +2313,13 @@ Object.keys(etfData.secteurs).forEach(function(s){ secteurs[s] = (secteurs[s]||0
  }
 
  // Répartition géographique : pays uniquement (ETF + SCPI)
+ // L'or et les lignes sans pays précisé ne sont pas des pays : on les sort du graphique
+ var horsGeo = {};
+ ['Or','Or physique','Non précisé'].forEach(function(k){ if (pays[k]) { horsGeo[k] = pays[k]; delete pays[k]; } });
  var totalPays = Object.values(pays).reduce(function(s,v){ return s+v; }, 0) || 1;
  renderMapSection(pays, 'rep-pays', 'var(--blue)', totalPays);
+ var _hg = Object.keys(horsGeo);
+ if (_hg.length) document.getElementById('rep-pays').insertAdjacentHTML('beforeend', '<div class="c-muted" style="font-size:10px;margin-top:6px">Hors géographie : ' + _hg.map(function(k){ return k + ' ' + fmt(horsGeo[k]); }).join(' · ') + '</div>');
  renderPieChart('rep-pie-pays', pays, totalPays);
 
  // Répartition sectorielle : secteurs économiques uniquement (hors classes d'actifs)
