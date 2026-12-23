@@ -268,6 +268,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <button class="btn btn-ghost btn-sm" onclick="document.getElementById('tr-csv-input').click()">📥 Import TR</button>
   <input type="file" id="tr-csv-input" accept=".csv" style="display:none" onchange="importerCSVTradeRepublic(this)">
  </div>
+ <div id="bourse-import-resume" class="c-muted" style="font-size:11px;margin:-4px 0 12px"></div>
  <div class="grid2 mb12">
  <div class="panel">
  <div class="panel-title c-blue">📈 PEA</div>
@@ -5645,6 +5646,7 @@ function importerCSVTradeRepublic(input) {
     DB.trImportIds.forEach(function(id){ dejaImportes[id] = true; });
 
     var nbBourse = 0, nbPE = 0, nbSkip = 0, nbDuplicate = 0;
+    var _vus = 0, _dupId = 0, _dupEco = 0, _lignesCSV = lignes.length - 1;
     var _preTR = (DB.bourse.transactions||[]).map(function(t){ return { t:t, used:false }; });
 
     for (var i = 1; i < lignes.length; i++) {
@@ -5664,7 +5666,11 @@ function importerCSVTradeRepublic(input) {
       var fee      = parseFloat(col(row, 'fee'))    || 0;
 
       // Dédoublonnage
-      if (txId && dejaImportes[txId]) { nbDuplicate++; continue; }
+      // La liste des identifiants déjà importés ne suffit pas (des opérations ont pu être supprimées depuis) :
+      // pour la bourse et le PE, on vérifie que l'opération est réellement dans l'appli
+      var _estTrade = category === 'TRADING' && (type === 'BUY' || type === 'SELL') && (assetCls === 'FUND' || assetCls === 'PRIVATE_FUND');
+      if (txId && dejaImportes[txId] && !_estTrade) { nbDuplicate++; continue; }
+      if (txId && _estTrade && (DB.bourse.transactions.some(function(t){ return t.trTxId === txId; }) || (DB.pe||[]).some(function(a){ return a.trTxId === txId; }))) { nbDuplicate++; _dupId++; continue; }
 
       // ── PE : lignes BUY PRIVATE_FUND uniquement (pas les pré-paiements CASH)
       if (category === 'TRADING' && assetCls === 'PRIVATE_FUND' && type === 'BUY') {
@@ -5702,10 +5708,11 @@ function importerCSVTradeRepublic(input) {
         var qte = Math.abs(shares);
         var frais = Math.abs(fee) || 0;
         var typeOp = (type === 'BUY') ? 'achat' : 'vente';
+        _vus++;
 
         // Même opération déjà dans l'appli (saisie à la main ou ancien import sans identifiant) : on ne l'ajoute pas deux fois
         var _dej = _preTR.find(function(x){ return !x.used && x.t.date === date && x.t.type === typeOp && x.t.env === env && Math.abs(Math.abs(x.t.qte) - qte) < 0.0005 && Math.abs((x.t.prix||0) - price) <= Math.max(0.5, price*0.01); });
-        if (_dej) { _dej.used = true; nbDuplicate++; if (txId) { DB.trImportIds.push(txId); dejaImportes[txId] = true; } continue; }
+        if (_dej) { _dej.used = true; nbDuplicate++; _dupEco++; if (txId) { DB.trImportIds.push(txId); dejaImportes[txId] = true; } continue; }
         // Vérifier doublon par date+symbol+qte (au cas où transaction_id absent)
         if (!txId) {
           var existeDeja = DB.bourse.transactions.some(function(t){
@@ -5762,6 +5769,11 @@ function importerCSVTradeRepublic(input) {
     renderPE();
     input.value = '';
 
+    var _der = (DB.bourse.transactions||[]).reduce(function(m,t){ return (t.date||'') > m ? t.date : m; }, '');
+    var _res = document.getElementById('bourse-import-resume');
+    if (_res) _res.innerHTML = '<b>Dernier import (v. 23/12 11h30)</b> : ' + _lignesCSV + ' lignes dans le fichier, ' + _vus + ' opérations de bourse (achats/ventes d\'ETF) reconnues. '
+      + '<b style="color:var(--green)">' + nbBourse + ' ajoutées</b>, ' + _dupId + ' déjà présentes (même identifiant), ' + _dupEco + ' déjà présentes (même date, quantité, prix). '
+      + 'Dernière opération de bourse dans l\'appli : <b>' + (_der || '—') + '</b>.';
     var msg = 'Import TR : ' + nbBourse + ' transaction(s) bourse, ' + nbPE + ' entrée(s) PE.';
     if (nbDuplicate) msg += ' ' + nbDuplicate + ' doublon(s) ignoré(s).';
     toast(msg, 'var(--green)');
