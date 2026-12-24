@@ -883,16 +883,20 @@ var currentUser = null;
 
 function connexionGoogle() {
  var provider = new firebase.auth.GoogleAuthProvider();
- var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
- if (isMobile) {
- auth.signInWithRedirect(provider).catch(function(err) {
- alert('Erreur: ' + err.message);
- });
- } else {
- auth.signInWithPopup(provider).catch(function(err) {
- alert('Erreur: ' + err.message);
- });
+ try { provider.setCustomParameters({ prompt: 'select_account' }); } catch(e) {}
+ function erreur(err) {
+  var m = (err && err.message) || String(err);
+  if (err && err.code === 'auth/unauthorized-domain') m = "Ce site n'est pas autorisé pour la connexion Google (domaine à ajouter dans Firebase > Authentication > Paramètres > Domaines autorisés).";
+  else if (err && err.code === 'auth/popup-closed-by-user') return;
+  else if (err && (err.code === 'auth/network-request-failed')) m = 'Pas de connexion internet.';
+  alert('Connexion impossible : ' + m + '\n\nSi vous êtes dans WhatsApp, Mail, Notes ou une autre appli : ouvrez le lien dans Safari ou Chrome.');
  }
+ // Sur téléphone, la redirection perd souvent la session (Safari, Chrome récents) : on essaie d'abord la fenêtre de connexion
+ auth.signInWithPopup(provider).catch(function(err) {
+  if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment' || err.code === 'auth/web-storage-unsupported')) {
+   auth.signInWithRedirect(provider).catch(erreur);
+  } else erreur(err);
+ });
 }
 
 function importerJSON() {
@@ -1118,7 +1122,7 @@ function chargerFirebase() {
 
 auth.getRedirectResult().then(function(result) {
 }).catch(function(err) {
- if (err.code !== 'auth/no-current-user') console.error(err);
+ if (err.code !== 'auth/no-current-user') { console.error(err); try { toast('Connexion Google impossible : ' + (err.message || err.code), 'var(--red)'); } catch(e) {} }
 });
 
 auth.onAuthStateChanged(function(user) {
