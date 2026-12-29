@@ -3110,6 +3110,19 @@ function prefillBudgetInvest(m, montants) {
  for (var mm = moisCourant; mm < 12; mm++) poser(iAndrea, mm, 100);
  if (change) save();
 }
+// Prix live d'une zone d'ETF : cherche parmi les noms de la Bourse celui qui correspond (Stoxx Europe 600, Russel 2000, etc.)
+var PRIX_ZONE_RE = {
+ usa:/^s&p 500$/i, usa2:/^s&p 500/i, europe:/stoxx europe 600|msci europe|europe 600/i, emerg:/emerging/i,
+ small:/russell?|s&p 600/i, tech:/big data|nasdaq/i, monde:/^msci world/i, or:/physical gold|or physique|^gold/i
+};
+function prixZone(z) {
+ var pl = DB.prixLive || {}, ks = Object.keys(pl);
+ var res = z === 'usa' ? [PRIX_ZONE_RE.usa, PRIX_ZONE_RE.usa2] : [PRIX_ZONE_RE[z]];
+ for (var r = 0; r < res.length; r++) {
+  for (var i = 0; i < ks.length; i++) { if (res[r].test(ks[i]) && pl[ks[i]] > 0) return pl[ks[i]]; }
+ }
+ return 0;
+}
 function renderInvest() {
  var m = parseInt(document.getElementById('invest-mois').value);
  document.getElementById('invest-mois').value = m;
@@ -3301,10 +3314,10 @@ function renderInvest() {
  document.getElementById('invest-classes').innerHTML = classesHTML;
  var izEl = document.getElementById('invest-zones'); if (izEl) izEl.innerHTML = '';
 
- var prixMonde = DB.prixLive && DB.prixLive['MSCI World'] ? DB.prixLive['MSCI World'] : 0;
- var prixTech = DB.prixLive && DB.prixLive['Al & Big Data'] ? DB.prixLive['Al & Big Data'] : 0;
- var prixEmerg = DB.prixLive && DB.prixLive['MSCI Emerging Markets ESG'] ? DB.prixLive['MSCI Emerging Markets ESG'] : 0;
- var prixOr = DB.prixLive && DB.prixLive['Physical Gold'] ? DB.prixLive['Physical Gold'] : 0;
+ var prixMonde = prixZone('monde');
+ var prixTech = prixZone('tech');
+ var prixEmerg = prixZone('emerg');
+ var prixOr = prixZone('or');
 
  if (!DB.investReports) DB.investReports = {};
  var mPrev = m === 0 ? 11 : m - 1;
@@ -3323,13 +3336,13 @@ function renderInvest() {
  return { parts:nbParts, montantReel:montantUtilise, reporter:false, moisManquants:0, report:reste };
  }
 
- var rUSALarge = calcParts('usaLarge', mUSALarge, DB.prixLive&&DB.prixLive['S&P 500']?DB.prixLive['S&P 500']:0);
- var rEurope  = calcParts('europe',   mEurope,   DB.prixLive&&DB.prixLive['MSCI Europe']?DB.prixLive['MSCI Europe']:0);
- var rEmerg   = calcParts('emerg',    mEmerg,    DB.prixLive&&DB.prixLive['MSCI Emerging Markets ESG']?DB.prixLive['MSCI Emerging Markets ESG']:0);
- var rSmallUS = calcParts('smallUS',  mSmallUS,  DB.prixLive&&DB.prixLive['Russell 2000']?DB.prixLive['Russell 2000']:370);
- var rTech    = calcParts('tech',     mTech,     DB.prixLive&&DB.prixLive['Al & Big Data']?DB.prixLive['Al & Big Data']:0);
+ var rUSALarge = calcParts('usaLarge', mUSALarge, prixZone('usa'));
+ var rEurope  = calcParts('europe',   mEurope,   prixZone('europe'));
+ var rEmerg   = calcParts('emerg',    mEmerg,    prixZone('emerg'));
+ var rSmallUS = calcParts('smallUS',  mSmallUS,  (prixZone('small')||370));
+ var rTech    = calcParts('tech',     mTech,     prixZone('tech'));
  var rMonde   = calcParts('monde',    mMonde,    prixMonde); // rétrocompat si ancien ETF World encore présent
- var rOr      = calcParts('or',       mOr,       DB.prixLive&&DB.prixLive['Physical Gold']?DB.prixLive['Physical Gold']:0);
+ var rOr      = calcParts('or',       mOr,       prixZone('or'));
 
  function etfDetail(nom, r, montantCible, prix) {
  if (r.reporter) {
@@ -3422,10 +3435,10 @@ function renderInvest() {
  lignesPEA.push({ label:label, mt:r.montantReel, note:'× '+r.parts+(prix?' @ '+fmt2(prix):'')+(r.report>0?' +'+fmt(r.report)+' reste':'') });
  }
  }
- if (mUSALarge > 0 || rUSALarge.reporter) ajouterLigneETF('🇺🇸 ETF USA large caps (S&P 500)', rUSALarge, mUSALarge, DB.prixLive&&DB.prixLive['S&P 500']?DB.prixLive['S&P 500']:0);
- if (mEurope  > 0 || rEurope.reporter)  ajouterLigneETF('🇪🇺 ETF Europe (MSCI Europe)',       rEurope,   mEurope,   DB.prixLive&&DB.prixLive['MSCI Europe']?DB.prixLive['MSCI Europe']:0);
- if (mEmerg   > 0 || rEmerg.reporter)   ajouterLigneETF('🌏 ETF Émergents',                   rEmerg,    mEmerg,    DB.prixLive&&DB.prixLive['MSCI Emerging Markets ESG']?DB.prixLive['MSCI Emerging Markets ESG']:0);
- if (mSmallUS > 0 || rSmallUS.reporter) ajouterLigneETF('📉 ETF Small caps US (Russell 2000)', rSmallUS,  mSmallUS,  DB.prixLive&&DB.prixLive['Russell 2000']?DB.prixLive['Russell 2000']:0);
+ if (mUSALarge > 0 || rUSALarge.reporter) ajouterLigneETF('🇺🇸 ETF USA large caps (S&P 500)', rUSALarge, mUSALarge, prixZone('usa'));
+ if (mEurope  > 0 || rEurope.reporter)  ajouterLigneETF('🇪🇺 ETF Europe (MSCI Europe)',       rEurope,   mEurope,   prixZone('europe'));
+ if (mEmerg   > 0 || rEmerg.reporter)   ajouterLigneETF('🌏 ETF Émergents',                   rEmerg,    mEmerg,    prixZone('emerg'));
+ if (mSmallUS > 0 || rSmallUS.reporter) ajouterLigneETF('📉 ETF Small caps US (Russell 2000)', rSmallUS,  mSmallUS,  prixZone('small'));
  if (mMonde   > 0 || rMonde.reporter)   ajouterLigneETF('🌐 ETF Monde (MSCI World)',           rMonde,    mMonde,    prixMonde);
  if (mPE > 0) lignesPEA.push({ label:'Private Equity', mt:mPE, note:'' });
  blocs.push({ nom:'PEA — '+labelPEA(), couleur:'var(--blue)', total:mPEA, lignes:lignesPEA });
@@ -3434,7 +3447,7 @@ function renderInvest() {
  { label:'Or / Matières premières', mt:mOr, note: prixOr >0 ? 'part: '+fmt2(prixOr) : '' },
  ]});
  blocs.push({ nom:'💻 ETF Tech — CTO '+labelCTO(), couleur:'var(--yellow)', total:mTech, lignes:[
- { label:'💻 ETF Tech (Nasdaq/IA)', mt:mTech, note: rTech.reporter ? '⏳ Reporter — cumul '+fmt(rTech.report) : (rTech.parts?'× '+rTech.parts+(DB.prixLive&&DB.prixLive['Al & Big Data']?' @ '+fmt2(DB.prixLive['Al & Big Data']):''):'') },
+ { label:'💻 ETF Tech (Nasdaq/IA)', mt:mTech, note: rTech.reporter ? '⏳ Reporter — cumul '+fmt(rTech.report) : (rTech.parts?'× '+rTech.parts+(prixZone('tech')?' @ '+fmt2(prixZone('tech')):''):'') },
  ]});
 
  // Répartition dynamique des AV avec rééquilibrage vers les cibles
@@ -5606,7 +5619,7 @@ var TR_NOM_RE = {
   'FR0013416716': /gold|or physique/i, 'LU0908500753': /^core stoxx/i, 'FR0011550193': /^stoxx europe 600/i,
   'LU2089238898': /prime euro gov/i, 'LU1407888137': /treasury/i, 'LU1650487413': /euro gov bond 1-3/i,
   'IE00BGDQ0L74': /property/i, 'FR0013412020': /emerging/i, 'FR0011871128': /^s&p 500$/i,
-  'IE000DQLYVB9': /swap/i, 'LU1681038839': /russ?ell/i
+  'IE000DQLYVB9': /swap/i, 'LU1681038839': /russell?/i
 };
 // Retrouve le nom déjà utilisé dans l'appli pour cet ETF (même enveloppe), pour ne pas créer une 2e ligne
 function nomTRExistant(symbol, env) {
