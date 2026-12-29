@@ -1714,7 +1714,7 @@ var peutParts = !(t.parts === 0);
 h += '<tr><td class="c-muted">'+(ed ? '<input type="date" '+st(120)+' value="'+t.date+'" onchange="majTransAV('+idx+',\'date\',this.value)">' : t.date)+'</td>'+
 '<td><span style="color:'+color+';font-weight:700">'+t.type.toUpperCase()+'</span></td>'+
 '<td class="c-muted">'+(t.contrat==='avenir2'?'Avenir 2':'Spirit 2')+'</td>'+
-'<td class="bold">'+t.nom+'</td>'+
+'<td class="bold">'+(ed ? '<input type="text" style="width:150px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 5px;color:var(--text);font-size:11px" value="'+String(t.nom).replace(/"/g,'&quot;')+'" onchange="majTransAV('+idx+',\'nom\',this.value)">' : t.nom)+'</td>'+
 '<td class="r">'+(ed && peutParts ? '<input type="number" step="0.0001" '+st(80)+' value="'+parts+'" onchange="majTransAV('+idx+',\'parts\',this.value)">' : fmtN(parts,4))+'</td>'+
 '<td class="r">'+(ed ? '<input type="number" step="0.01" '+st(80)+' value="'+prix+'" onchange="majTransAV('+idx+',\'prix\',this.value)">' : fmt2(prix))+'</td>'+
 '<td class="r c-orange">'+fmt(tot)+'</td>'+
@@ -1725,6 +1725,12 @@ el.innerHTML = h + '</tbody></table>';
 function majTransAV(idx, champ, val) {
  var t = (DB.av.transactions||[])[idx]; if (!t) return;
  if (champ === 'date') { if (!val) { renderTblTransactionsAV(); return; } t.date = val; save(); renderAV(); return; }
+ if (champ === 'nom') {
+  var lg = DB.av[t.contrat] ? DB.av[t.contrat].find(function(l){ return l.nom === t.nom; }) : null;
+  if (lg) { if (!renommerLigneAV(t.contrat, lg, val)) { renderTblTransactionsAV(); return; } }
+  else { if (!String(val).trim()) { renderTblTransactionsAV(); return; } t.nom = String(val).trim(); }
+  save(); renderAV(); toast('Nom mis à jour (ligne et opérations)'); return;
+ }
  var oParts = +(t.parts||0), oPrix = +(t.prix||0);
  var nParts = champ === 'parts' ? (+val||0) : oParts;
  var nPrix = champ === 'prix' ? (+val||0) : oPrix;
@@ -2736,9 +2742,19 @@ function purgerLigneVide(contrat, ligne) {
  if (idx > -1) DB.av[contrat].splice(idx, 1);
  return idx > -1;
 }
+// Renomme une ligne d'assurance-vie et suit le nouveau nom partout (opérations, catégorie ETF choisie)
+function renommerLigneAV(key, l, nouveau) {
+ var ancien = l.nom; nouveau = String(nouveau||'').trim();
+ if (!nouveau) { toast('Le nom ne peut pas être vide', 'var(--red)'); return false; }
+ if (nouveau === ancien) return true;
+ if ((DB.av[key]||[]).some(function(x){ return x !== l && x.nom === nouveau; })) { toast('Une ligne porte déjà ce nom dans ce contrat', 'var(--red)'); return false; }
+ (DB.av.transactions||[]).forEach(function(t){ if (t.contrat === key && t.nom === ancien) t.nom = nouveau; });
+ if (DB.zonesETF && DB.zonesETF[ancien] !== undefined && DB.zonesETF[nouveau] === undefined) { DB.zonesETF[nouveau] = DB.zonesETF[ancien]; delete DB.zonesETF[ancien]; }
+ l.nom = nouveau; return true;
+}
 function majLigneAV(key, i, champ, val) {
  var l = DB.av[key][i]; if (!l) return;
- if (champ === 'nom') { if (!String(val).trim()) { toast('Le nom ne peut pas être vide', 'var(--red)'); renderAV(); return; } l.nom = String(val).trim(); }
+ if (champ === 'nom') { if (!renommerLigneAV(key, l, val)) { renderAV(); return; } }
  else { l[champ] = +val || 0; }
  var supprimee = purgerLigneVide(key, l);
  save(); renderAV();
