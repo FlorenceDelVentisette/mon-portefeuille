@@ -851,9 +851,11 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
 
 <script>
 function reglesAV(k) {
- var d = k === 'spirit2' ? { min:100, mode:'fixe', scpi:50 } : { min:0, mode:'strategie', scpi:50 };
+ var d = k === 'spirit2' ? { min:100, mode:'fixe', scpi:50 } : { min:0, mode:'fixe', scpi:100 };
  var r = (DB.av && DB.av.regles && DB.av.regles[k]) || {};
- return { min: (r.min !== undefined && r.min !== '' ? +r.min : d.min) || 0, mode: r.mode || d.mode, scpi: (r.scpi !== undefined && r.scpi !== '' ? +r.scpi : d.scpi) };
+ var sc = (r.scpi !== undefined && r.scpi !== '' ? +r.scpi : d.scpi);
+ if (r.mode === 'strategie') sc = 100; // ancien réglage « selon ma stratégie » : plus de split stratégique
+ return { min: (r.min !== undefined && r.min !== '' ? +r.min : d.min) || 0, mode: 'fixe', scpi: sc };
 }
 function labelAV1() { return (DB.nomAV1||'Titulaire 1') + (DB.nomContratAV1 ? ' ('+DB.nomContratAV1+')' : ''); }
 function labelAV2() { return (DB.nomAV2||'Titulaire 2') + (DB.nomContratAV2 ? ' ('+DB.nomContratAV2+')' : ''); }
@@ -3258,7 +3260,7 @@ function renderInvest() {
  var budget = budgetBrut - versementSecurite;
 
  var pos = calcPositions ? calcPositions() : {};
- var classeActu = { etf:0, scpi:0, crowd:0, or:0, pe:0, oblig:0 };
+ var classeActu = { etf:0, scpi:0, crowd:0, or:0, pe:0, oblig:0, fonds:0 };
  Object.values(pos||{}).forEach(function(p){
  var z = detecterZoneETF(p.nom);
  if (z === 'Or') classeActu.or += p.sommeLive||0;
@@ -3269,13 +3271,13 @@ function renderInvest() {
  var v = calcAV(l).val||0;
  if (l.type==='scpi') classeActu.scpi += v;
  else if (l.type==='etf') { if (estObligation(l.nom)) classeActu.oblig += v; else classeActu.etf += v; }
- else classeActu.or += v; // fonds euros → assimilé sécurité
+ else classeActu.fonds += v; // fonds euros : compté dans le total, jamais une classe à alimenter
  }); });
  (DB.crowd||[]).forEach(function(p){ classeActu.crowd += Math.max((p.montant||0)-(p.capRemb||0),0); });
  (DB.pe||[]).forEach(function(a){ classeActu.pe += (a.parts||0)*(a.prixActuel||0); });
  if (DB.or && DB.or > 0) classeActu.or += DB.or;
 
- var totalActuClasses = classeActu.etf + classeActu.scpi + classeActu.crowd + classeActu.or + classeActu.pe + classeActu.oblig;
+ var totalActuClasses = classeActu.etf + classeActu.scpi + classeActu.crowd + classeActu.or + classeActu.pe + classeActu.oblig + classeActu.fonds;
 
  var CLASSES_CIBLES = { etf:pctActions, scpi:pctSCPI, crowd:pctCrowd, or:pctOr, pe:pctPE, oblig:pctOblig };
  var CLASSES_NOMS = ['etf','scpi','crowd','or','pe','oblig'];
@@ -3295,20 +3297,17 @@ function renderInvest() {
  }
 
  var mETFtotal = budget * pctsMoisClasses['etf'];
- var pctStrAVKpi = pctSCPI + pctFonds;
- var splitKarinePct = pctStrAVKpi > 0 ? Math.round(pctSCPI/pctStrAVKpi*100) : 91;
  document.getElementById('invest-kpis').innerHTML=
  '<div class="kpi"><div class="kl">CA '+MOIS[m]+'</div><div class="kv c-blue">'+fmt(CA)+'</div></div>'+
  '<div class="kpi"><div class="kl">À investir (<span id="taux-invest-val">'+(DB.tauxInvest||6)+'</span>% CA) <button class="btn btn-ghost" style="font-size:9px;padding:1px 5px;margin-left:4px" onclick="majTauxInvest()">✏️</button></div><div class="kv c-purple">'+fmt(budgetBrut)+'</div></div>'+
  '<div class="kpi"><div class="kl">'+(DB.strategiePcts ? 'Stratégie personnalisée' : 'Règle '+regleETFLibelle()+' ('+(age2lbl)+')'+(risqueStrat!=='moyen'?' · risque '+(risqueStrat==='faible'?'faible −10%':'élevé +10%'):''))+'</div><div class="kv c-blue">'+Math.round(pctActions*100)+'% actions · '+Math.round((1-pctActions)*100)+'% sécurité</div></div>'+
  '<div class="kpi"><div class="kl">Budget net (hors épargne sécurité)</div><div class="kv c-green">'+fmt(budget)+'</div></div>'+
- '<div class="kpi"><div class="kl">Épargne sécurité ce mois</div><div class="kv '+(!cibleAtteinte?'c-orange':'c-green')+'">'+(!cibleAtteinte?fmt(versementSecurite)+' (cible non atteinte)':'✅ Cible atteinte — Livret A arrêté')+'</div></div>'+
- '<div class="kpi"><div class="kl">AV Karine — Split stratégie (SCPI/Fond €)</div><div class="kv c-muted">'+splitKarinePct+'% / '+(100-splitKarinePct)+'%</div></div>';
+ '<div class="kpi"><div class="kl">Épargne sécurité ce mois</div><div class="kv '+(!cibleAtteinte?'c-orange':'c-green')+'">'+(!cibleAtteinte?fmt(versementSecurite)+' (cible non atteinte)':'✅ Cible atteinte — Livret A arrêté')+'</div></div>';
 
  var mETF = budget * pctsMoisClasses['etf'];
  var mCrowd = budget * pctsMoisClasses['crowd'];
  var mSCPI = budget * pctsMoisClasses['scpi'];
- var mFondsTotal = budget * pctFonds; // budget fonds euros total (réparti 50/50 entre les 2 AV)
+ var mFondsTotal = 0; // plus de split stratégique fonds euros / SCPI : le budget AV vient de la classe SCPI
  var mOr = budget * pctsMoisClasses['or'];
  var mPE = budget * pctsMoisClasses['pe'];
 
@@ -3436,10 +3435,8 @@ function renderInvest() {
 
  // Règles des AV : lues dans Paramètres (minimum par versement, répartition fixe ou selon la stratégie)
  var regAV1 = reglesAV('spirit2'), regAV2 = reglesAV('avenir2');
- var _pctStrAV = pctSCPI + pctFonds;
- var _cibleStr = _pctStrAV > 0 ? pctSCPI / _pctStrAV : 0.5;
- var cibleAV1 = regAV1.mode === 'fixe' ? Math.min(1, Math.max(0, regAV1.scpi/100)) : _cibleStr;
- var cibleAV2 = regAV2.mode === 'fixe' ? Math.min(1, Math.max(0, regAV2.scpi/100)) : _cibleStr;
+ var cibleAV1 = Math.min(1, Math.max(0, regAV1.scpi/100));
+ var cibleAV2 = Math.min(1, Math.max(0, regAV2.scpi/100));
  var mAVFloSCPI = mSCPI / 2;
  var mAVFloFonds = mFondsTotal / 2;
  var mAVFloBrut = mAVFloSCPI + mAVFloFonds;
@@ -3594,7 +3591,6 @@ function renderInvest() {
  blocs.push({ nom:labelAV1(), couleur:'var(--purple)', total:mAVFlo+bonusSecuAV1Actif, lignes:lignesAV1 });
 
  // AV Karine (Avenir 2) : split selon stratégie (SCPI% / Fonds%)
- var pctStrAVKarine = pctSCPI + pctFonds;
  var cibleScpiKarine = cibleAV2;
  var cibleFondsKarine = 1 - cibleScpiKarine;
  var bonusSecuAV2Total = bonusSecuAV2 + (bonusSecuAV1 - bonusSecuAV1Actif); // récupère le bonus de Flo si elle est en attente
@@ -6421,7 +6417,7 @@ function ouvrirParametres() {
  document.getElementById('param-contrat-av1').value = DB.nomContratAV1 || '';
  document.getElementById('param-nom-av2').value = DB.nomAV2 || '';
  document.getElementById('param-contrat-av2').value = DB.nomContratAV2 || '';
- ['av1','av2'].forEach(function(n){ var rg = reglesAV(n==='av1'?'spirit2':'avenir2'); document.getElementById('param-min-'+n).value = rg.min; document.getElementById('param-mode-'+n).value = rg.mode; document.getElementById('param-scpi-'+n).value = rg.scpi; });
+ ['av1','av2'].forEach(function(n){ var rg = reglesAV(n==='av1'?'spirit2':'avenir2'); document.getElementById('param-min-'+n).value = rg.min; document.getElementById('param-scpi-'+n).value = rg.scpi; });
  document.getElementById('param-nom-pea').value = DB.nomPEA || '';
  document.getElementById('param-nom-cto').value = DB.nomCTO || '';
  document.getElementById('param-nom-crowd').value = DB.nomCrowd || '';
@@ -6457,7 +6453,7 @@ function validerParametres() {
  DB.nomContratAV2 = document.getElementById('param-contrat-av2').value || '';
  if (!DB.av) DB.av = { avenir2: [], spirit2: [], transactions: [] };
  DB.av.regles = DB.av.regles || {};
- [['av1','spirit2'],['av2','avenir2']].forEach(function(x){ DB.av.regles[x[1]] = { min: Math.max(0, +document.getElementById('param-min-'+x[0]).value || 0), mode: document.getElementById('param-mode-'+x[0]).value, scpi: Math.min(100, Math.max(0, +document.getElementById('param-scpi-'+x[0]).value || 0)) }; });
+ [['av1','spirit2'],['av2','avenir2']].forEach(function(x){ DB.av.regles[x[1]] = { min: Math.max(0, +document.getElementById('param-min-'+x[0]).value || 0), mode: 'fixe', scpi: Math.min(100, Math.max(0, +document.getElementById('param-scpi-'+x[0]).value || 0)) }; });
  DB.nomPEA = document.getElementById('param-nom-pea').value || '';
  DB.nomCTO = document.getElementById('param-nom-cto').value || '';
  DB.nomCrowd = document.getElementById('param-nom-crowd').value || '';
@@ -7223,11 +7219,9 @@ setTimeout(function() {
  <div style="font-size:10px;color:var(--dim);margin-bottom:6px">Utilisées par l'onglet Invest. Minimum à 0 = pas de minimum. « Répartition fixe » = imposée par l'assureur.</div>
  <div class="fgrid">
  <div class="frow"><label>AV 1 — minimum par versement (€)</label><input type="number" min="0" step="1" id="param-min-av1"></div>
- <div class="frow"><label>AV 1 — répartition</label><select id="param-mode-av1"><option value="fixe">Fixe (imposée)</option><option value="strategie">Selon ma stratégie</option></select></div>
- <div class="frow"><label>AV 1 — part SCPI/ETF si fixe (%)</label><input type="number" min="0" max="100" step="1" id="param-scpi-av1"></div>
+ <div class="frow"><label>AV 1 — part SCPI/ETF du versement (%)</label><input type="number" min="0" max="100" step="1" id="param-scpi-av1"></div>
  <div class="frow"><label>AV 2 — minimum par versement (€)</label><input type="number" min="0" step="1" id="param-min-av2"></div>
- <div class="frow"><label>AV 2 — répartition</label><select id="param-mode-av2"><option value="fixe">Fixe (imposée)</option><option value="strategie">Selon ma stratégie</option></select></div>
- <div class="frow"><label>AV 2 — part SCPI/ETF si fixe (%)</label><input type="number" min="0" max="100" step="1" id="param-scpi-av2"></div>
+ <div class="frow"><label>AV 2 — part SCPI/ETF du versement (%)</label><input type="number" min="0" max="100" step="1" id="param-scpi-av2"></div>
  </div>
  <div style="font-size:11px;color:var(--purple);font-weight:700;margin:12px 0 8px">🏦 Noms des plateformes</div>
  <div class="fgrid">
