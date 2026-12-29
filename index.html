@@ -335,9 +335,10 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <div class="btns">
  <button class="btn btn-green btn-sm" onclick="ouvrirModalAV()">+ Achat / Mise à jour prix</button>
  <button class="btn btn-blue btn-sm" onclick="majPrixLiveAV()">💹 Prix live</button>
- <button class="btn btn-ghost btn-sm" onclick="recalculerFondsEuros()">🔧 Recalc. fonds €</button>
- <button class="btn btn-ghost btn-sm" onclick="recalculerPartsAV()">🔄 Recalc. parts ETF/SCPI</button>
- <button class="btn btn-ghost btn-sm" onclick="restaurerHistoriqueAvenir2()" title="Recrée les lignes et l'historique du contrat Linxea Avenir 2 (Karine) à partir de l'espace Suravenir">📥 Restaurer Avenir 2</button>
+ <button class="btn btn-ghost btn-sm" id="btn-outil-fonds" onclick="recalculerFondsEuros()">🔧 Recalc. fonds €</button>
+ <button class="btn btn-ghost btn-sm" id="btn-outil-parts" onclick="recalculerPartsAV()">🔄 Recalc. parts ETF/SCPI</button>
+ <button class="btn btn-ghost btn-sm" id="btn-outil-sp2" onclick="restaurerHistoriqueSpirit2()" title="Complète l'historique du contrat Linxea Spirit 2 à partir de l'espace Spirica">📥 Restaurer Spirit 2</button>
+ <button class="btn btn-ghost btn-sm" id="btn-outil-av2" onclick="restaurerHistoriqueAvenir2()" title="Recrée les lignes et l'historique du contrat Linxea Avenir 2 (Karine) à partir de l'espace Suravenir">📥 Restaurer Avenir 2</button>
  <button class="btn btn-orange btn-sm" onclick="ouvrirModalArbitrageAV()">↔ Arbitrage</button>
  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-left:8px;cursor:pointer"><input type="checkbox" id="av-edit" onchange="window._avEdit=this.checked;renderAV()"> ✏️ Modifier les lignes</label>
  </div>
@@ -853,6 +854,11 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
 </div>
 
 <script>
+function reglesAV(k) {
+ var d = k === 'spirit2' ? { min:100, mode:'fixe', scpi:50 } : { min:0, mode:'strategie', scpi:50 };
+ var r = (DB.av && DB.av.regles && DB.av.regles[k]) || {};
+ return { min: (r.min !== undefined && r.min !== '' ? +r.min : d.min) || 0, mode: r.mode || d.mode, scpi: (r.scpi !== undefined && r.scpi !== '' ? +r.scpi : d.scpi) };
+}
 function labelAV1() { return (DB.nomAV1||'Titulaire 1') + (DB.nomContratAV1 ? ' ('+DB.nomContratAV1+')' : ''); }
 function labelAV2() { return (DB.nomAV2||'Titulaire 2') + (DB.nomContratAV2 ? ' ('+DB.nomContratAV2+')' : ''); }
 function nomContrat1() { return DB.nomContratAV1 || 'Contrat AV 1'; }
@@ -1826,6 +1832,9 @@ function restaurerHistoriqueAvenir2() {
  if (!exist(FEO)) DB.av[C].push({ nom:FEO, type:'fonds', parts:1, pru:248.48, prixActuel:248.48, frais:0, dateAchat:'2025-07-08', anneeAchat:'2025', ticker:null });
  if (!exist(FER)) DB.av[C].push({ nom:FER, type:'fonds', parts:1, pru:9.81, prixActuel:9.81, frais:0, dateAchat:'2026-10-28', anneeAchat:'2026', ticker:null });
  if (!exist(SCPI)) DB.av[C].push({ nom:SCPI, type:'scpi', parts:0.724, pru:142.94/0.724, prixActuel:183.60, frais:0, dateAchat:'2026-10-16', anneeAchat:'2026', ticker:null });
+ var _sc = DB.av[C].find(function(l){ return l.type === 'scpi' && l.nom === SCPI; });
+ if (_sc && !_sc.frais) _sc.frais = 5.68; // frais de gestion Suravenir : 1,44 € (2025) + 4,24 € (2026)
+ DB.av.outilsOk = DB.av.outilsOk || {}; DB.av.outilsOk.avenir2 = true;
  save(); renderAV();
  toast('Historique Avenir 2 restauré : '+aAjouter.length+' opération(s), '+lignesManq.length+' ligne(s) recréée(s)', 'var(--green)');
 }
@@ -1855,6 +1864,45 @@ function recalculerPartsAV() {
  });
  save(); renderAV();
  toast(chg.length+' ligne(s) recalculée(s)', 'var(--green)');
+}
+// Complète l'historique du contrat Linxea Spirit 2 (Flo) après le 15/07/2026, d'après l'espace Spirica lu le 29/12/2026
+function restaurerHistoriqueSpirit2() {
+ var C = 'spirit2', DEPUIS = '2026-07-15';
+ DB.av[C] = DB.av[C] || []; DB.av.transactions = DB.av.transactions || [];
+ var cherche = function(re, type){ return DB.av[C].find(function(l){ return re.test(l.nom) && (!type || l.type === type); }); };
+ var lFEN = cherche(/euro|nouvelle/i, 'fonds') || cherche(/euro|nouvelle/i);
+ var lSC = cherche(/iroko|scpi/i, 'scpi') || cherche(/iroko|scpi/i);
+ var lW = cherche(/world/i);
+ var FEN = lFEN ? lFEN.nom : 'Fonds Euro Nouvelle Génération', SC = lSC ? lSC.nom : 'SCPI Iroko Zen', W = lW ? lW.nom : 'Amundi MSCI World UCITS ETF Acc';
+ var ops = [];
+ [['2026-08-13', 205, 0.27317], ['2026-09-15', 205, 0.27317]].forEach(function(v){
+  ops.push({ type:'achat', contrat:C, nom:FEN, parts:1, prix:56, frais:0, date:v[0] });
+  ops.push({ type:'achat', contrat:C, nom:SC, parts:v[2], prix:56/v[2], frais:0, date:v[0] });
+ });
+ ops.push({ type:'vente', contrat:C, nom:W, parts:0.92495, prix:164.05, frais:0, date:'2026-10-19' });
+ ops.push({ type:'achat', contrat:C, nom:FEN, parts:1, prix:151.74, frais:0, date:'2026-10-19' });
+ [['2026-07-24',3.52],['2026-08-25',3.55],['2026-09-25',3.72],['2026-10-26',4.05],['2026-11-26',4.63],['2026-12-24',4.86]].forEach(function(d){
+  ops.push({ type:'dividende', contrat:C, nom:FEN, parts:0, prix:d[1], frais:0, date:d[0] }); // distribution de la SCPI versée au fonds euros
+ });
+ var cle = function(t){ return [t.contrat, t.type, t.date, Math.round((t.prix||0)*((+t.parts||1))*100)].join('|'); };
+ var deja = {}; DB.av.transactions.forEach(function(t){ deja[cle(t)] = true; });
+ var aAjouter = ops.filter(function(t){ return t.date > DEPUIS && !deja[cle(t)]; });
+ var recreer = [];
+ if (!lFEN) recreer.push(FEN); if (!lSC) recreer.push(SC);
+ if (!aAjouter.length && !recreer.length && DB.av.outilsOk && DB.av.outilsOk.spirit2) { toast('Rien à ajouter : Spirit 2 est déjà à jour', 'var(--green)'); return; }
+ if (!confirm('Mettre Spirit 2 à jour (espace Spirica au 28/12/2026) ?\n\n'+aAjouter.length+' opération(s) à ajouter (après le 15/07/2026).\nLes lignes seront alignées sur Spirica : fonds euros 1 032,42 €, SCPI 4,67047 parts, plus d\'ETF.\nFrais de gestion : 6,03 € inscrits sur la SCPI.')) return;
+ var coutAjoute = 0;
+ aAjouter.forEach(function(t){ DB.av.transactions.push(t); if (t.type === 'achat' && t.nom === SC) coutAjoute += t.prix * t.parts; });
+ if (!lFEN) { lFEN = { nom:FEN, type:'fonds', parts:1, pru:1032.42, prixActuel:1032.42, frais:0, dateAchat:'2025-07-08', anneeAchat:'2025', ticker:null }; DB.av[C].push(lFEN); }
+ lFEN.type = 'fonds'; lFEN.parts = 1; lFEN.prixActuel = 1032.42; lFEN.pru = 1032.42;
+ if (!lSC) { lSC = { nom:SC, type:'scpi', parts:0, pru:0, prixActuel:205, frais:0, dateAchat:'2025-07-08', anneeAchat:'2025', ticker:null }; DB.av[C].push(lSC); }
+ var cout = (lSC.parts||0) * (lSC.pru||0) + coutAjoute;
+ lSC.parts = 4.67047; lSC.prixActuel = 205; lSC.pru = cout > 0 ? cout / 4.67047 : 205;
+ if (!lSC.frais) lSC.frais = 6.03; // frais de gestion sur UC : 0,60 + 0,73 + 0,94 + 1,17 + 1,39 + 1,20
+ if (lW) { var i = DB.av[C].indexOf(lW); if (i > -1) DB.av[C].splice(i, 1); }
+ DB.av.outilsOk = DB.av.outilsOk || {}; DB.av.outilsOk.spirit2 = true;
+ save(); renderAV();
+ toast('Spirit 2 à jour : '+aAjouter.length+' opération(s) ajoutée(s)', 'var(--green)');
 }
 function supprimerLigneAV(contrat, idx) {
 if (!confirm('Supprimer "'+DB.av[contrat][idx].nom+'" ?')) return;
@@ -2854,7 +2902,14 @@ function nettoyerLignesAV() {
  });
  if (noms.length) { save(); toast('Ligne(s) à 0 part supprimée(s) : ' + noms.join(', ')); }
 }
+function majOutilsAV() {
+ var ok = (DB.av && DB.av.outilsOk) || {};
+ var cache = function(id, v){ var e = document.getElementById(id); if (e) e.style.display = v ? 'none' : ''; };
+ cache('btn-outil-av2', ok.avenir2); cache('btn-outil-sp2', ok.spirit2);
+ cache('btn-outil-fonds', ok.avenir2 && ok.spirit2); cache('btn-outil-parts', ok.avenir2 && ok.spirit2);
+}
 function renderAV() {
+ try { majOutilsAV(); } catch(e) {}
  nettoyerLignesAV();
  var t1 = document.getElementById('av-titre-spirit2');
  var t2 = document.getElementById('av-titre-avenir2');
@@ -3511,27 +3566,34 @@ function renderInvest() {
          + mPE;
  var mCTO = mOr + mTech;
 
- // AV Flo (Spirit 2) : 50/50 imposé par l'assurance, minimum 100€ — report via calcParts
+ // Règles des AV : lues dans Paramètres (minimum par versement, répartition fixe ou selon la stratégie)
+ var regAV1 = reglesAV('spirit2'), regAV2 = reglesAV('avenir2');
+ var _pctStrAV = pctSCPI + pctFonds;
+ var _cibleStr = _pctStrAV > 0 ? pctSCPI / _pctStrAV : 0.5;
+ var cibleAV1 = regAV1.mode === 'fixe' ? Math.min(1, Math.max(0, regAV1.scpi/100)) : _cibleStr;
+ var cibleAV2 = regAV2.mode === 'fixe' ? Math.min(1, Math.max(0, regAV2.scpi/100)) : _cibleStr;
  var mAVFloSCPI = mSCPI / 2;
  var mAVFloFonds = mFondsTotal / 2;
  var mAVFloBrut = mAVFloSCPI + mAVFloFonds;
- var rAVFlo = calcParts('avflo', mAVFloBrut, 100);
+ var rAVFlo = calcParts('avflo', mAVFloBrut, regAV1.min);
  var mAVFlo = rAVFlo.montantReel; // 0 si cumul < 100, sinon cumul total
  var mAVFloCumul = rAVFlo.report + mAVFloBrut; // pour affichage
  var mAVFloNote = rAVFlo.reporter
- ? 'Reporter (cumul '+fmt(rAVFlo.report + mAVFloBrut)+' < 100 min, encore '+fmt(100 - rAVFlo.report - mAVFloBrut)+' manquants)'
- : 'SCPI '+fmt(mAVFlo/2)+' + Fond euros '+fmt(mAVFlo/2)+(rAVFlo.report>0?' (dont '+fmt(rAVFlo.report)+' reportés)':'');
+ ? 'Reporter (cumul '+fmt(rAVFlo.report + mAVFloBrut)+' < '+regAV1.min+' min, encore '+fmt(regAV1.min - rAVFlo.report - mAVFloBrut)+' manquants)'
+ : 'SCPI '+fmt(mAVFlo*cibleAV1)+' + Fond euros '+fmt(mAVFlo*(1-cibleAV1))+(rAVFlo.report>0?' (dont '+fmt(rAVFlo.report)+' reportés)':'');
 
  // AV Karine (Spirit 2) : split selon stratégie (SCPI% / Fonds%)
  // Budget = moitié du SCPI stratégie + moitié du Fonds euros stratégie
  var mAVKarineSCPI = mSCPI / 2;
  var mAVKarineFonds = mFondsTotal / 2;
- var mAVKarine = mAVKarineSCPI + mAVKarineFonds;
+ var mAVKarineBrut = mAVKarineSCPI + mAVKarineFonds;
+ var rAVKar = calcParts('avkarine', mAVKarineBrut, regAV2.min);
+ var mAVKarine = rAVKar.montantReel;
 
  var totalReel = mPEA + mCTO + mAVFlo + mAVKarine + mCrowd + versementSecurite;
 
  var newReports = {};
- [{k:'usaLarge',r:rUSALarge},{k:'europe',r:rEurope},{k:'emerg',r:rEmerg},{k:'smallUS',r:rSmallUS},{k:'tech',r:rTech},{k:'monde',r:rMonde},{k:'or',r:rOr},{k:'avflo',r:rAVFlo}].forEach(function(x){
+ [{k:'usaLarge',r:rUSALarge},{k:'europe',r:rEurope},{k:'emerg',r:rEmerg},{k:'smallUS',r:rSmallUS},{k:'tech',r:rTech},{k:'monde',r:rMonde},{k:'or',r:rOr},{k:'avflo',r:rAVFlo},{k:'avkarine',r:rAVKar}].forEach(function(x){
   if (x.r.report > 0) newReports[x.k] = x.r.report;
  });
  window._pendingReports = { mois: m, reports: newReports };
@@ -3609,7 +3671,7 @@ function renderInvest() {
  if (produitsAV.length === 0) {
  lignes.push(montantTotal > 0
  ? { label:'Versement AV', mt:montantTotal, note:'Aucun produit enregistré dans ce contrat' }
- : { label:'En attente (< 100 € min)', mt:0, note:'Cumul '+fmt(mAVFloCumul), warn:true });
+ : { label:'En attente (< '+reglesAV(contratKey).min+' € min)', mt:0, note:'Cumul '+fmt(mAVFloCumul), warn:true });
  if (bonusSécurité > 0) lignes.push({ label:'Fond euros (épargne sécurité)', mt:bonusSécurité, note:'50% du versement sécurité ce mois' });
  return lignes;
  }
@@ -3659,16 +3721,17 @@ function renderInvest() {
 
  // AV Flo (Spirit 2) : split 50/50 imposé par l'assurance — bonus sécurité seulement si versement actif (>= 100€ min)
  var bonusSecuAV1Actif = mAVFlo > 0 ? bonusSecuAV1 : 0;
- var lignesAV1 = lignesDynamiquesAV('spirit2', mAVFlo, bonusSecuAV1Actif, 0.5, 0.5);
- if (rAVFlo.reporter) lignesAV1.unshift({ label:'Spirit 2 (Flo)', mt:0, note:'⏳ Reporter — cumul '+fmt(rAVFlo.report + mAVFloBrut)+' / 100 € min', warn:true });
+ var lignesAV1 = lignesDynamiquesAV('spirit2', mAVFlo, bonusSecuAV1Actif, cibleAV1, 1 - cibleAV1);
+ if (rAVFlo.reporter) lignesAV1.unshift({ label:'Spirit 2 (Flo)', mt:0, note:'⏳ Reporter — cumul '+fmt(rAVFlo.report + mAVFloBrut)+' / '+regAV1.min+' € min', warn:true });
  blocs.push({ nom:labelAV1(), couleur:'var(--purple)', total:mAVFlo+bonusSecuAV1Actif, lignes:lignesAV1 });
 
  // AV Karine (Avenir 2) : split selon stratégie (SCPI% / Fonds%)
  var pctStrAVKarine = pctSCPI + pctFonds;
- var cibleScpiKarine = pctStrAVKarine > 0 ? pctSCPI / pctStrAVKarine : 0.5;
+ var cibleScpiKarine = cibleAV2;
  var cibleFondsKarine = 1 - cibleScpiKarine;
  var bonusSecuAV2Total = bonusSecuAV2 + (bonusSecuAV1 - bonusSecuAV1Actif); // récupère le bonus de Flo si elle est en attente
  var lignesAV2 = lignesDynamiquesAV('avenir2', mAVKarine, bonusSecuAV2Total, cibleScpiKarine, cibleFondsKarine);
+ if (rAVKar.reporter) lignesAV2.unshift({ label:'Avenir 2', mt:0, note:'⏳ Reporter — cumul '+fmt(rAVKar.report)+' / '+regAV2.min+' € min', warn:true });
  blocs.push({ nom:labelAV2(), couleur:'var(--purple)', total:mAVKarine+bonusSecuAV2Total, lignes:lignesAV2 });
 
  blocs.push({ nom:labelCrowd(), couleur:'var(--green)', total:mCrowd, lignes:[
@@ -6490,6 +6553,7 @@ function ouvrirParametres() {
  document.getElementById('param-contrat-av1').value = DB.nomContratAV1 || '';
  document.getElementById('param-nom-av2').value = DB.nomAV2 || '';
  document.getElementById('param-contrat-av2').value = DB.nomContratAV2 || '';
+ ['av1','av2'].forEach(function(n){ var rg = reglesAV(n==='av1'?'spirit2':'avenir2'); document.getElementById('param-min-'+n).value = rg.min; document.getElementById('param-mode-'+n).value = rg.mode; document.getElementById('param-scpi-'+n).value = rg.scpi; });
  document.getElementById('param-nom-pea').value = DB.nomPEA || '';
  document.getElementById('param-nom-cto').value = DB.nomCTO || '';
  document.getElementById('param-nom-crowd').value = DB.nomCrowd || '';
@@ -6523,6 +6587,9 @@ function validerParametres() {
  DB.nomContratAV1 = document.getElementById('param-contrat-av1').value || '';
  DB.nomAV2 = document.getElementById('param-nom-av2').value || '';
  DB.nomContratAV2 = document.getElementById('param-contrat-av2').value || '';
+ if (!DB.av) DB.av = { avenir2: [], spirit2: [], transactions: [] };
+ DB.av.regles = DB.av.regles || {};
+ [['av1','spirit2'],['av2','avenir2']].forEach(function(x){ DB.av.regles[x[1]] = { min: Math.max(0, +document.getElementById('param-min-'+x[0]).value || 0), mode: document.getElementById('param-mode-'+x[0]).value, scpi: Math.min(100, Math.max(0, +document.getElementById('param-scpi-'+x[0]).value || 0)) }; });
  DB.nomPEA = document.getElementById('param-nom-pea').value || '';
  DB.nomCTO = document.getElementById('param-nom-cto').value || '';
  DB.nomCrowd = document.getElementById('param-nom-crowd').value || '';
@@ -7283,6 +7350,16 @@ setTimeout(function() {
  <div class="frow"><label>Nom contrat AV 1</label><input type="text" id="param-contrat-av1" placeholder="ex: Spirit 2"></div>
  <div class="frow"><label>Titulaire AV 2</label><input type="text" id="param-nom-av2" placeholder="ex: conjoint"></div>
  <div class="frow"><label>Nom contrat AV 2</label><input type="text" id="param-contrat-av2" placeholder="ex: Avenir 2"></div>
+ </div>
+ <div style="font-size:11px;color:var(--purple);font-weight:700;margin:12px 0 4px">⚖️ Règles de versement de chaque AV</div>
+ <div style="font-size:10px;color:var(--dim);margin-bottom:6px">Utilisées par l'onglet Invest. Minimum à 0 = pas de minimum. « Répartition fixe » = imposée par l'assureur.</div>
+ <div class="fgrid">
+ <div class="frow"><label>AV 1 — minimum par versement (€)</label><input type="number" min="0" step="1" id="param-min-av1"></div>
+ <div class="frow"><label>AV 1 — répartition</label><select id="param-mode-av1"><option value="fixe">Fixe (imposée)</option><option value="strategie">Selon ma stratégie</option></select></div>
+ <div class="frow"><label>AV 1 — part SCPI/ETF si fixe (%)</label><input type="number" min="0" max="100" step="1" id="param-scpi-av1"></div>
+ <div class="frow"><label>AV 2 — minimum par versement (€)</label><input type="number" min="0" step="1" id="param-min-av2"></div>
+ <div class="frow"><label>AV 2 — répartition</label><select id="param-mode-av2"><option value="fixe">Fixe (imposée)</option><option value="strategie">Selon ma stratégie</option></select></div>
+ <div class="frow"><label>AV 2 — part SCPI/ETF si fixe (%)</label><input type="number" min="0" max="100" step="1" id="param-scpi-av2"></div>
  </div>
  <div style="font-size:11px;color:var(--purple);font-weight:700;margin:12px 0 8px">🏦 Noms des plateformes</div>
  <div class="fgrid">
