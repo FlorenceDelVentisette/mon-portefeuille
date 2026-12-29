@@ -3529,6 +3529,12 @@ function renderInvest() {
  var mPrev = m === 0 ? 11 : m - 1;
  var reports = DB.investReports[mPrev] || {};
 
+ // Minimum strict d'un contrat AV : on verse tout le cumul dès qu'il atteint le minimum, sinon on reporte
+ function minAV(nom, montant, min) {
+ var total = montant + (reports[nom] || 0);
+ if (!(min > 0) || total >= min) return { parts:1, montantReel:total, reporter:false, moisManquants:0, report:0 };
+ return { parts:0, montantReel:0, reporter:true, moisManquants:(montant > 0 ? Math.ceil((min - total) / montant) : 999), report:total };
+ }
  function calcParts(nom, montant, prixPart) {
  var montantTotal = montant + (reports[nom] || 0); // ajouter le report du mois précédent
  if (prixPart <= 0) return { parts:1, montantReel:montantTotal, reporter:false, moisManquants:0, report:0 };
@@ -3575,19 +3581,19 @@ function renderInvest() {
  var mAVFloSCPI = mSCPI / 2;
  var mAVFloFonds = mFondsTotal / 2;
  var mAVFloBrut = mAVFloSCPI + mAVFloFonds;
- var rAVFlo = calcParts('avflo', mAVFloBrut, regAV1.min);
+ var rAVFlo = minAV('avflo', mAVFloBrut, regAV1.min);
  var mAVFlo = rAVFlo.montantReel; // 0 si cumul < 100, sinon cumul total
- var mAVFloCumul = rAVFlo.report + mAVFloBrut; // pour affichage
+ var mAVFloCumul = rAVFlo.reporter ? rAVFlo.report : rAVFlo.montantReel; // pour affichage
  var mAVFloNote = rAVFlo.reporter
- ? 'Reporter (cumul '+fmt(rAVFlo.report + mAVFloBrut)+' < '+regAV1.min+' min, encore '+fmt(regAV1.min - rAVFlo.report - mAVFloBrut)+' manquants)'
- : 'SCPI '+fmt(mAVFlo*cibleAV1)+' + Fond euros '+fmt(mAVFlo*(1-cibleAV1))+(rAVFlo.report>0?' (dont '+fmt(rAVFlo.report)+' reportés)':'');
+ ? 'Reporter (cumul '+fmt(rAVFlo.report)+' < '+regAV1.min+' min, encore '+fmt(regAV1.min - rAVFlo.report)+' manquants)'
+ : 'SCPI '+fmt(mAVFlo*cibleAV1)+' + Fond euros '+fmt(mAVFlo*(1-cibleAV1))+((reports['avflo']||0)>0?' (dont '+fmt(reports['avflo'])+' reportés)':'');
 
  // AV Karine (Spirit 2) : split selon stratégie (SCPI% / Fonds%)
  // Budget = moitié du SCPI stratégie + moitié du Fonds euros stratégie
  var mAVKarineSCPI = mSCPI / 2;
  var mAVKarineFonds = mFondsTotal / 2;
  var mAVKarineBrut = mAVKarineSCPI + mAVKarineFonds;
- var rAVKar = calcParts('avkarine', mAVKarineBrut, regAV2.min);
+ var rAVKar = minAV('avkarine', mAVKarineBrut, regAV2.min);
  var mAVKarine = rAVKar.montantReel;
 
  var totalReel = mPEA + mCTO + mAVFlo + mAVKarine + mCrowd + versementSecurite;
@@ -3722,7 +3728,7 @@ function renderInvest() {
  // AV Flo (Spirit 2) : split 50/50 imposé par l'assurance — bonus sécurité seulement si versement actif (>= 100€ min)
  var bonusSecuAV1Actif = mAVFlo > 0 ? bonusSecuAV1 : 0;
  var lignesAV1 = lignesDynamiquesAV('spirit2', mAVFlo, bonusSecuAV1Actif, cibleAV1, 1 - cibleAV1);
- if (rAVFlo.reporter) lignesAV1.unshift({ label:'Spirit 2 (Flo)', mt:0, note:'⏳ Reporter — cumul '+fmt(rAVFlo.report + mAVFloBrut)+' / '+regAV1.min+' € min', warn:true });
+ if (rAVFlo.reporter) lignesAV1.unshift({ label:'Spirit 2 (Flo)', mt:0, note:'⏳ Reporter — cumul '+fmt(rAVFlo.report)+' / '+regAV1.min+' € min', warn:true });
  blocs.push({ nom:labelAV1(), couleur:'var(--purple)', total:mAVFlo+bonusSecuAV1Actif, lignes:lignesAV1 });
 
  // AV Karine (Avenir 2) : split selon stratégie (SCPI% / Fonds%)
