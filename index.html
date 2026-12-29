@@ -336,6 +336,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <button class="btn btn-green btn-sm" onclick="ouvrirModalAV()">+ Achat / Mise à jour prix</button>
  <button class="btn btn-blue btn-sm" onclick="majPrixLiveAV()">💹 Prix live</button>
  <button class="btn btn-ghost btn-sm" onclick="recalculerFondsEuros()">🔧 Recalc. fonds €</button>
+ <button class="btn btn-ghost btn-sm" onclick="recalculerPartsAV()">🔄 Recalc. parts ETF/SCPI</button>
  <button class="btn btn-ghost btn-sm" onclick="restaurerHistoriqueAvenir2()" title="Recrée les lignes et l'historique du contrat Linxea Avenir 2 (Karine) à partir de l'espace Suravenir">📥 Restaurer Avenir 2</button>
  <button class="btn btn-orange btn-sm" onclick="ouvrirModalArbitrageAV()">↔ Arbitrage</button>
  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-left:8px;cursor:pointer"><input type="checkbox" id="av-edit" onchange="window._avEdit=this.checked;renderAV()"> ✏️ Modifier les lignes</label>
@@ -1827,6 +1828,33 @@ function restaurerHistoriqueAvenir2() {
  if (!exist(SCPI)) DB.av[C].push({ nom:SCPI, type:'scpi', parts:0.724, pru:142.94/0.724, prixActuel:183.60, frais:0, dateAchat:'2026-10-16', anneeAchat:'2026', ticker:null });
  save(); renderAV();
  toast('Historique Avenir 2 restauré : '+aAjouter.length+' opération(s), '+lignesManq.length+' ligne(s) recréée(s)', 'var(--green)');
+}
+function recalculerPartsAV() {
+ var norm = function(n){ return String(n||'').toLowerCase().replace(/[^a-z0-9]/g,''); };
+ var chg = [];
+ ['avenir2','spirit2'].forEach(function(k){
+  (DB.av[k]||[]).forEach(function(l){
+   if (l.type === 'fonds') return;
+   var tot = 0, nb = 0;
+   (DB.av.transactions||[]).forEach(function(t){
+    if (t.contrat !== k || norm(t.nom) !== norm(l.nom)) return;
+    var q = +t.parts || 0; nb++;
+    if (t.type === 'achat' || t.type === 'dividende') tot += q;
+    else if (t.type === 'vente' || t.type === 'rachat') tot -= q;
+   });
+   tot = Math.round(tot*10000)/10000;
+   if (nb && Math.abs(tot - l.parts) > 0.001) chg.push({k:k, l:l, de:l.parts, a:tot});
+  });
+ });
+ if (!chg.length) { toast('Parts déjà cohérentes avec l\'historique', 'var(--green)'); return; }
+ var msg = chg.map(function(c){ return '• '+c.l.nom+' : '+c.de+' → '+(c.a < 0.0005 ? '0 (ligne supprimée)' : c.a); }).join('\n');
+ if (!confirm('Recalculer les parts depuis l\'historique ?\n\n'+msg)) return;
+ chg.forEach(function(c){
+  if (c.a < 0.0005) { var i = DB.av[c.k].indexOf(c.l); if (i > -1) DB.av[c.k].splice(i,1); }
+  else c.l.parts = c.a;
+ });
+ save(); renderAV();
+ toast(chg.length+' ligne(s) recalculée(s)', 'var(--green)');
 }
 function supprimerLigneAV(contrat, idx) {
 if (!confirm('Supprimer "'+DB.av[contrat][idx].nom+'" ?')) return;
