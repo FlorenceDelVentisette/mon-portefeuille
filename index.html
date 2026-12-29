@@ -3154,7 +3154,19 @@ var PRIX_ZONE_RE = {
  usa:/^s&p 500$/i, usa2:/^s&p 500/i, europe:/stoxx europe 600|msci europe|europe 600/i, emerg:/emerging/i,
  small:/russell?|s&p 600/i, tech:/big data|nasdaq/i, monde:/^msci world/i, or:/physical gold|or physique|^gold/i
 };
+var ZONE_DE_PRIX = { usa:'USA large caps', europe:'Europe', emerg:'Émergents', small:'Small caps US', tech:'Tech', monde:'Monde', or:'Or' };
 function prixZone(z) {
+ // 1) Même prix que l'onglet Bourse : la ligne détenue de cette zone, PEA d'abord (ex. S&P 500 du PEA)
+ try {
+  var cible = ZONE_DE_PRIX[z], pos = calcPositions(), best = null;
+  Object.keys(pos).forEach(function(k){
+   var p = pos[k]; if (!(p.prixLive > 0) || p.qte <= 0 || detecterZoneETF(p.nom) !== cible) return;
+   var score = (p.env === 'PEA' ? 2 : 0) + (/swap/i.test(p.nom) ? 0 : 1);
+   if (!best || score > best.score || (score === best.score && p.sommeLive > best.p.sommeLive)) best = { p:p, score:score };
+  });
+  if (best) return best.p.prixLive;
+ } catch (e) {}
+ // 2) Sinon : un prix live connu sous un nom qui ressemble
  var pl = DB.prixLive || {}, ks = Object.keys(pl);
  var res = z === 'usa' ? [PRIX_ZONE_RE.usa, PRIX_ZONE_RE.usa2] : [PRIX_ZONE_RE[z]];
  for (var r = 0; r < res.length; r++) {
