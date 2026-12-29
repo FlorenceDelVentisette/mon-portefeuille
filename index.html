@@ -636,7 +636,7 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <!-- Achat nouveau support -->
  <div id="mav-bloc-nouveau">
  <div class="frow"><label>Date d'achat</label><input type="date" id="mav-date"></div>
- <div class="frow"><label>Nom du support</label><input type="text" id="mav-nom" placeholder="ex: MSCI World, Iroko Zen, SP500..."></div>
+ <div class="frow"><label>Nom du support</label><input type="text" id="mav-nom" list="mav-noms" autocomplete="off" placeholder="ex: MSCI World, Iroko Zen, SP500..." onchange="choisirNomAV(this.value)"><datalist id="mav-noms"></datalist></div>
  <div class="frow"><label>Type</label>
  <select id="mav-type" onchange="majTypeSupportAV()">
  <option value="etf">ETF</option>
@@ -5893,9 +5893,25 @@ var blocTicker = document.getElementById('mav-bloc-ticker-nouveau');
 if (blocTicker) blocTicker.style.display = type === 'etf' ? '' : 'none';
 }
 
+// Suggestions de noms dans « Nouvel achat » : supports déjà détenus (ce contrat d'abord), puis ceux de l'historique
+function noms_suggestionsAV(contrat) {
+ var vus = {}, liste = [];
+ function ajouter(n){ if (n && !vus[n]) { vus[n] = true; liste.push(n); } }
+ (DB.av[contrat]||[]).forEach(function(l){ ajouter(l.nom); });
+ (DB.av.transactions||[]).forEach(function(t){ if (t.contrat === contrat) ajouter(t.nom); });
+ ['avenir2','spirit2'].forEach(function(k){ if (k !== contrat) (DB.av[k]||[]).forEach(function(l){ ajouter(l.nom); }); });
+ return liste;
+}
+function choisirNomAV(val) {
+ var contrat = document.getElementById('mav-contrat').value;
+ var l = (DB.av[contrat]||[]).find(function(x){ return x.nom === String(val).trim(); });
+ if (l) { var t = document.getElementById('mav-type'); if (t) { t.value = l.type; majTypeSupportAV(); } }
+}
 function majModalAV() {
  var action = document.getElementById('mav-action').value;
  var contrat = document.getElementById('mav-contrat').value;
+ var dl = document.getElementById('mav-noms');
+ if (dl) { dl.innerHTML = ''; noms_suggestionsAV(contrat).forEach(function(n){ var o = document.createElement('option'); o.value = n; dl.appendChild(o); }); }
  document.getElementById('mav-bloc-nouveau').style.display = action === 'achat' ? '' : 'none';
  document.getElementById('mav-bloc-existant').style.display = (action === 'ajout' || action === 'prix' || action === 'dividende' || action === 'dividende-fonds' || action === 'dividende-parts' || action === 'rachat') ? '' : 'none';
  document.getElementById('mav-bloc-dividende').style.display = (action === 'dividende' || action === 'dividende-fonds') ? '' : 'none';
