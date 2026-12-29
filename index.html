@@ -335,10 +335,6 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <div class="btns">
  <button class="btn btn-green btn-sm" onclick="ouvrirModalAV()">+ Achat / Mise à jour prix</button>
  <button class="btn btn-blue btn-sm" onclick="majPrixLiveAV()">💹 Prix live</button>
- <button class="btn btn-ghost btn-sm" id="btn-outil-fonds" onclick="recalculerFondsEuros()">🔧 Recalc. fonds €</button>
- <button class="btn btn-ghost btn-sm" id="btn-outil-parts" onclick="recalculerPartsAV()">🔄 Recalc. parts ETF/SCPI</button>
- <button class="btn btn-ghost btn-sm" id="btn-outil-sp2" onclick="restaurerHistoriqueSpirit2()" title="Complète l'historique du contrat Linxea Spirit 2 à partir de l'espace Spirica">📥 Restaurer Spirit 2</button>
- <button class="btn btn-ghost btn-sm" id="btn-outil-av2" onclick="restaurerHistoriqueAvenir2()" title="Recrée les lignes et l'historique du contrat Linxea Avenir 2 (Karine) à partir de l'espace Suravenir">📥 Restaurer Avenir 2</button>
  <button class="btn btn-orange btn-sm" onclick="ouvrirModalArbitrageAV()">↔ Arbitrage</button>
  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-left:8px;cursor:pointer"><input type="checkbox" id="av-edit" onchange="window._avEdit=this.checked;renderAV()"> ✏️ Modifier les lignes</label>
  </div>
@@ -1765,145 +1761,7 @@ function majTransAV(idx, champ, val) {
  save(); renderAV();
  toast(supprimee ? 'Ligne « '+t.nom+' » supprimée (0 part détenue)' : (ligne ? 'Opération et ligne mises à jour' : 'Opération mise à jour (ligne introuvable, non modifiée)'));
 }
-function recalculerFondsEuros() {
- ['avenir2','spirit2'].forEach(function(k){
- DB.av[k].forEach(function(l){
- if (l.type !== 'fonds') return;
- var total = 0;
- (DB.av.transactions||[]).forEach(function(t){
- if (t.contrat !== k || t.nom !== l.nom) return;
- if (t.type === 'achat') total += +(t.prix||0);
- else if (t.type === 'vente' || t.type === 'rachat') total -= +(t.prix||0);
- else if (t.type === 'dividende') total += +(t.prix||0);
- });
- if (total > 0) { l.prixActuel = total; l.pru = total; l.parts = 1; }
- });
- });
- save(); renderAV();
- toast('Fonds euros recalculés !');
-}
 
-// Historique reconstruit à partir de l'espace Suravenir/Linxea de Karine (contrat Linxea Avenir 2, 36 opérations lues le 29/12/2026)
-function restaurerHistoriqueAvenir2() {
- var C = 'avenir2';
- var FEO = 'Fonds euros Suravenir Opportunités 2', FER = 'Fonds euros Suravenir Rendement 2', SCPI = 'SCPI Transition Europe',
-     WLD = 'Amundi MSCI World Swap II', STX = 'Amundi Euro Stoxx 50 II';
- var ops = [];
- function fonds(d, nom, m) { ops.push({ type:'achat', contrat:C, nom:nom, parts:1, prix:m, frais:0, date:d }); }
- function achat(d, nom, m, p) { ops.push({ type:'achat', contrat:C, nom:nom, parts:p, prix:m/p, frais:0, date:d }); }
- function vente(d, nom, m, p) { ops.push({ type:'vente', contrat:C, nom:nom, parts:p, prix:m/p, frais:0, date:d }); }
- function divFonds(d, nom, m) { ops.push({ type:'dividende', contrat:C, nom:nom, parts:0, prix:m, frais:0, date:d }); }
- // 08/07/2025 souscription 500 € : 20 % fonds euros, 40 % World, 40 % Euro Stoxx 50
- fonds('2025-07-08', FEO, 100); achat('2025-07-08', STX, 200, 3.3129); achat('2025-07-08', WLD, 200, 0.5788);
- [['2025-08-28',10,20,0.3355,20,0.0559],['2025-09-29',10,20,0.3225,20,0.0543],['2025-10-30',10,20,0.3168,20,0.0524],['2025-11-27',10,20,0.3167,20,0.0529]].forEach(function(x){
-  fonds(x[0], FEO, x[1]); achat(x[0], STX, x[2], x[3]); achat(x[0], WLD, x[4], x[5]); });
- ops.push({ type:'dividende', contrat:C, nom:WLD, parts:0.0101, prix:3.76/0.0101, frais:0, date:'2025-12-08' });
- fonds('2025-12-30', FEO, 10.09); achat('2025-12-30', STX, 20.18, 0.3090); achat('2025-12-30', WLD, 20.18, 0.0538);
- divFonds('2026-01-24', FEO, 0.96); divFonds('2026-01-24', FEO, 1.68);
- ops.push({ type:'rachat', contrat:C, nom:FEO, parts:0, prix:0.45, frais:0, date:'2026-01-24' });
- fonds('2026-01-29', FEO, 1); achat('2026-01-29', WLD, 54, 0.1414); achat('2026-01-29', STX, 15, 0.2236);
- fonds('2026-02-26', FEO, 1); achat('2026-02-26', WLD, 54, 0.1408); achat('2026-02-26', STX, 15, 0.2244);
- fonds('2026-03-30', FEO, 5.6); achat('2026-03-30', WLD, 51.1, 0.1375); achat('2026-03-30', STX, 13.3, 0.2076);
- fonds('2026-04-29', FEO, 5.6); achat('2026-04-29', WLD, 51.1, 0.1293); achat('2026-04-29', STX, 13.3, 0.2052);
- achat('2026-05-28', WLD, 30, 0.0719); achat('2026-05-28', STX, 8, 0.1169);
- achat('2026-06-29', WLD, 37, 0.0872); achat('2026-07-30', WLD, 37, 0.0871);
- fonds('2026-08-28', FEO, 16); achat('2026-08-28', WLD, 19, 0.0446); achat('2026-08-28', STX, 5, 0.0690);
- fonds('2026-09-29', FEO, 11); achat('2026-09-29', WLD, 16, 0.0369); achat('2026-09-29', STX, 4, 0.0569);
- // 16/10/2026 : arbitrage vers la SCPI
- vente('2026-10-16', WLD, 76.03, 0.1727); vente('2026-10-16', STX, 41.89, 0.5979); achat('2026-10-16', SCPI, 117.92, 0.5987);
- fonds('2026-10-29', FEO, 28);
- // 28/10/2026 : arbitrage des ETF vers le fonds euros Rendement 2 (97,66 %) et la SCPI (2,34 %)
- vente('2026-10-28', WLD, 688.63, 1.5543); vente('2026-10-28', STX, 381.27, 5.3829); fonds('2026-10-28', FER, 1044.34); achat('2026-10-28', SCPI, 25.02, 0.1258);
- fonds('2026-11-27', FEO, 28);
- divFonds('2026-12-01', FER, 0.30);
- ops.push({ type:'rachat', contrat:C, nom:FER, parts:0, prix:1034.83, frais:0, date:'2026-12-05' }); // rachat partiel : 1 000 € nets (1 034,83 € bruts)
- DB.av.transactions = DB.av.transactions || [];
- var cle = function(t){ return [t.contrat, t.type, t.nom, t.date, Math.round((t.prix||0)*parts_ou_1(t)*100)].join('|'); };
- function parts_ou_1(t){ return +(t.parts||1) || 1; }
- var deja = {}; DB.av.transactions.forEach(function(t){ deja[cle(t)] = true; });
- var aAjouter = ops.filter(function(t){ return !deja[cle(t)]; });
- var lignesManq = [];
- var exist = function(n){ return (DB.av[C]||[]).some(function(l){ return l.nom === n; }); };
- [FEO, FER, SCPI].forEach(function(n){ if (!exist(n)) lignesManq.push(n); });
- if (!aAjouter.length && !lignesManq.length) { DB.av.outilsOk = DB.av.outilsOk || {}; DB.av.outilsOk.avenir2 = true; save(); renderAV(); toast('Rien à restaurer : Avenir 2 est déjà complet', 'var(--green)'); return; }
- if (!confirm('Restaurer l\'historique du contrat Linxea Avenir 2 (Karine) ?\n\n'+aAjouter.length+' opération(s) à ajouter, '+lignesManq.length+' ligne(s) à recréer.\nLes lignes et opérations déjà présentes ne sont pas modifiées.')) return;
- aAjouter.forEach(function(t){ DB.av.transactions.push(t); });
- DB.av[C] = DB.av[C] || [];
- if (!exist(FEO)) DB.av[C].push({ nom:FEO, type:'fonds', parts:1, pru:248.48, prixActuel:248.48, frais:0, dateAchat:'2025-07-08', anneeAchat:'2025', ticker:null });
- if (!exist(FER)) DB.av[C].push({ nom:FER, type:'fonds', parts:1, pru:9.81, prixActuel:9.81, frais:0, dateAchat:'2026-10-28', anneeAchat:'2026', ticker:null });
- if (!exist(SCPI)) DB.av[C].push({ nom:SCPI, type:'scpi', parts:0.724, pru:142.94/0.724, prixActuel:183.60, frais:0, dateAchat:'2026-10-16', anneeAchat:'2026', ticker:null });
- var _sc = DB.av[C].find(function(l){ return l.type === 'scpi' && l.nom === SCPI; });
- if (_sc && !_sc.frais) _sc.frais = 5.68; // frais de gestion Suravenir : 1,44 € (2025) + 4,24 € (2026)
- DB.av.outilsOk = DB.av.outilsOk || {}; DB.av.outilsOk.avenir2 = true;
- save(); renderAV();
- toast('Historique Avenir 2 restauré : '+aAjouter.length+' opération(s), '+lignesManq.length+' ligne(s) recréée(s)', 'var(--green)');
-}
-function recalculerPartsAV() {
- var norm = function(n){ return String(n||'').toLowerCase().replace(/[^a-z0-9]/g,''); };
- var chg = [];
- ['avenir2','spirit2'].forEach(function(k){
-  (DB.av[k]||[]).forEach(function(l){
-   if (l.type === 'fonds') return;
-   var tot = 0, nb = 0;
-   (DB.av.transactions||[]).forEach(function(t){
-    if (t.contrat !== k || norm(t.nom) !== norm(l.nom)) return;
-    var q = +t.parts || 0; nb++;
-    if (t.type === 'achat' || t.type === 'dividende') tot += q;
-    else if (t.type === 'vente' || t.type === 'rachat') tot -= q;
-   });
-   tot = Math.round(tot*10000)/10000;
-   if (nb && Math.abs(tot - l.parts) > 0.001) chg.push({k:k, l:l, de:l.parts, a:tot});
-  });
- });
- if (!chg.length) { toast('Parts déjà cohérentes avec l\'historique', 'var(--green)'); return; }
- var msg = chg.map(function(c){ return '• '+c.l.nom+' : '+c.de+' → '+(c.a < 0.0005 ? '0 (ligne supprimée)' : c.a); }).join('\n');
- if (!confirm('Recalculer les parts depuis l\'historique ?\n\n'+msg)) return;
- chg.forEach(function(c){
-  if (c.a < 0.0005) { var i = DB.av[c.k].indexOf(c.l); if (i > -1) DB.av[c.k].splice(i,1); }
-  else c.l.parts = c.a;
- });
- save(); renderAV();
- toast(chg.length+' ligne(s) recalculée(s)', 'var(--green)');
-}
-// Complète l'historique du contrat Linxea Spirit 2 (Flo) après le 15/07/2026, d'après l'espace Spirica lu le 29/12/2026
-function restaurerHistoriqueSpirit2() {
- var C = 'spirit2', DEPUIS = '2026-07-15';
- DB.av[C] = DB.av[C] || []; DB.av.transactions = DB.av.transactions || [];
- var cherche = function(re, type){ return DB.av[C].find(function(l){ return re.test(l.nom) && (!type || l.type === type); }); };
- var lFEN = cherche(/euro|nouvelle/i, 'fonds') || cherche(/euro|nouvelle/i);
- var lSC = cherche(/iroko|scpi/i, 'scpi') || cherche(/iroko|scpi/i);
- var lW = cherche(/world/i);
- var FEN = lFEN ? lFEN.nom : 'Fonds Euro Nouvelle Génération', SC = lSC ? lSC.nom : 'SCPI Iroko Zen', W = lW ? lW.nom : 'Amundi MSCI World UCITS ETF Acc';
- var ops = [];
- [['2026-08-13', 205, 0.27317], ['2026-09-15', 205, 0.27317]].forEach(function(v){
-  ops.push({ type:'achat', contrat:C, nom:FEN, parts:1, prix:56, frais:0, date:v[0] });
-  ops.push({ type:'achat', contrat:C, nom:SC, parts:v[2], prix:56/v[2], frais:0, date:v[0] });
- });
- ops.push({ type:'vente', contrat:C, nom:W, parts:0.92495, prix:164.05, frais:0, date:'2026-10-19' });
- ops.push({ type:'achat', contrat:C, nom:FEN, parts:1, prix:151.74, frais:0, date:'2026-10-19' });
- [['2026-07-24',3.52],['2026-08-25',3.55],['2026-09-25',3.72],['2026-10-26',4.05],['2026-11-26',4.63],['2026-12-24',4.86]].forEach(function(d){
-  ops.push({ type:'dividende', contrat:C, nom:FEN, parts:0, prix:d[1], frais:0, date:d[0] }); // distribution de la SCPI versée au fonds euros
- });
- var cle = function(t){ return [t.contrat, t.type, t.date, Math.round((t.prix||0)*((+t.parts||1))*100)].join('|'); };
- var deja = {}; DB.av.transactions.forEach(function(t){ deja[cle(t)] = true; });
- var aAjouter = ops.filter(function(t){ return t.date > DEPUIS && !deja[cle(t)]; });
- var recreer = [];
- if (!lFEN) recreer.push(FEN); if (!lSC) recreer.push(SC);
- if (!aAjouter.length && !recreer.length && DB.av.outilsOk && DB.av.outilsOk.spirit2) { toast('Rien à ajouter : Spirit 2 est déjà à jour', 'var(--green)'); return; }
- if (!confirm('Mettre Spirit 2 à jour (espace Spirica au 28/12/2026) ?\n\n'+aAjouter.length+' opération(s) à ajouter (après le 15/07/2026).\nLes lignes seront alignées sur Spirica : fonds euros 1 032,42 €, SCPI 4,67047 parts, plus d\'ETF.\nFrais de gestion : 6,03 € inscrits sur la SCPI.')) return;
- var coutAjoute = 0;
- aAjouter.forEach(function(t){ DB.av.transactions.push(t); if (t.type === 'achat' && t.nom === SC) coutAjoute += t.prix * t.parts; });
- if (!lFEN) { lFEN = { nom:FEN, type:'fonds', parts:1, pru:1032.42, prixActuel:1032.42, frais:0, dateAchat:'2025-07-08', anneeAchat:'2025', ticker:null }; DB.av[C].push(lFEN); }
- lFEN.type = 'fonds'; lFEN.parts = 1; lFEN.prixActuel = 1032.42; lFEN.pru = 1032.42;
- if (!lSC) { lSC = { nom:SC, type:'scpi', parts:0, pru:0, prixActuel:205, frais:0, dateAchat:'2025-07-08', anneeAchat:'2025', ticker:null }; DB.av[C].push(lSC); }
- var cout = (lSC.parts||0) * (lSC.pru||0) + coutAjoute;
- lSC.parts = 4.67047; lSC.prixActuel = 205; lSC.pru = cout > 0 ? cout / 4.67047 : 205;
- if (!lSC.frais) lSC.frais = 6.03; // frais de gestion sur UC : 0,60 + 0,73 + 0,94 + 1,17 + 1,39 + 1,20
- if (lW) { var i = DB.av[C].indexOf(lW); if (i > -1) DB.av[C].splice(i, 1); }
- DB.av.outilsOk = DB.av.outilsOk || {}; DB.av.outilsOk.spirit2 = true;
- save(); renderAV();
- toast('Spirit 2 à jour : '+aAjouter.length+' opération(s) ajoutée(s)', 'var(--green)');
-}
 function supprimerLigneAV(contrat, idx) {
 if (!confirm('Supprimer "'+DB.av[contrat][idx].nom+'" ?')) return;
 DB.av[contrat].splice(idx, 1);
@@ -2902,14 +2760,18 @@ function nettoyerLignesAV() {
  });
  if (noms.length) { save(); toast('Ligne(s) à 0 part supprimée(s) : ' + noms.join(', ')); }
 }
-function majOutilsAV() {
- var ok = (DB.av && DB.av.outilsOk) || {};
- var cache = function(id, v){ var e = document.getElementById(id); if (e) e.style.display = v ? 'none' : ''; };
- cache('btn-outil-av2', ok.avenir2); cache('btn-outil-sp2', ok.spirit2);
- cache('btn-outil-fonds', ok.avenir2 && ok.spirit2); cache('btn-outil-parts', ok.avenir2 && ok.spirit2);
-}
 function renderAV() {
- try { majOutilsAV(); } catch(e) {}
+ // Frais de gestion lus sur Suravenir et Spirica (29/12/2026), inscrits une seule fois sur la SCPI de chaque contrat si la case est vide
+ try {
+  if (DB.av && !DB.av.fraisInit) {
+   var _F = { spirit2: 6.03, avenir2: 5.68 }, _fait = true;
+   ['spirit2','avenir2'].forEach(function(k){
+    var sc = (DB.av[k]||[]).filter(function(l){ return l.type === 'scpi'; });
+    if (sc.length === 1) { if (!sc[0].frais) sc[0].frais = _F[k]; } else { _fait = false; }
+   });
+   if (_fait) { DB.av.fraisInit = true; save(); }
+  }
+ } catch(e) {}
  nettoyerLignesAV();
  var t1 = document.getElementById('av-titre-spirit2');
  var t2 = document.getElementById('av-titre-avenir2');
