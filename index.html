@@ -1825,7 +1825,7 @@ function restaurerHistoriqueAvenir2() {
  var lignesManq = [];
  var exist = function(n){ return (DB.av[C]||[]).some(function(l){ return l.nom === n; }); };
  [FEO, FER, SCPI].forEach(function(n){ if (!exist(n)) lignesManq.push(n); });
- if (!aAjouter.length && !lignesManq.length) { toast('Rien à restaurer : tout est déjà présent', 'var(--green)'); return; }
+ if (!aAjouter.length && !lignesManq.length) { DB.av.outilsOk = DB.av.outilsOk || {}; DB.av.outilsOk.avenir2 = true; save(); renderAV(); toast('Rien à restaurer : Avenir 2 est déjà complet', 'var(--green)'); return; }
  if (!confirm('Restaurer l\'historique du contrat Linxea Avenir 2 (Karine) ?\n\n'+aAjouter.length+' opération(s) à ajouter, '+lignesManq.length+' ligne(s) à recréer.\nLes lignes et opérations déjà présentes ne sont pas modifiées.')) return;
  aAjouter.forEach(function(t){ DB.av.transactions.push(t); });
  DB.av[C] = DB.av[C] || [];
