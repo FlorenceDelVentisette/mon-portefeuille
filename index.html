@@ -2736,7 +2736,9 @@ function calcAV(l) {
 
 function purgerLigneVide(contrat, ligne) {
  if (!ligne || !DB.av[contrat]) return false;
- var vide = ligne.type === 'fonds' ? (ligne.prixActuel||0) <= 0.005 : (ligne.parts||0) < 0.0005;
+ // Un fonds euros reste toujours (même à 0 €) : il sert de destination aux dividendes et aux nouveaux versements
+ if (ligne.type === 'fonds') return false;
+ var vide = (ligne.parts||0) < 0.0005;
  if (!vide) return false;
  var idx = DB.av[contrat].indexOf(ligne);
  if (idx > -1) DB.av[contrat].splice(idx, 1);
