@@ -931,6 +931,7 @@ function validerImport() {
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
  if (parsed.zonesETF !== undefined) DB.zonesETF = parsed.zonesETF;
+ if (parsed.zonesCibles !== undefined) DB.zonesCibles = parsed.zonesCibles;
  if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
@@ -960,6 +961,7 @@ function validerImport() {
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
  if (parsed.zonesETF !== undefined) DB.zonesETF = parsed.zonesETF;
+ if (parsed.zonesCibles !== undefined) DB.zonesCibles = parsed.zonesCibles;
  if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
@@ -1059,6 +1061,7 @@ function chargerFirebase() {
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
  if (parsed.zonesETF !== undefined) DB.zonesETF = parsed.zonesETF;
+ if (parsed.zonesCibles !== undefined) DB.zonesCibles = parsed.zonesCibles;
  if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
@@ -1088,6 +1091,7 @@ function chargerFirebase() {
  if (parsed.peMois !== undefined) DB.peMois = parsed.peMois;
  if (parsed.compositions !== undefined) DB.compositions = parsed.compositions;
  if (parsed.zonesETF !== undefined) DB.zonesETF = parsed.zonesETF;
+ if (parsed.zonesCibles !== undefined) DB.zonesCibles = parsed.zonesCibles;
  if (parsed.repartAutres !== undefined) DB.repartAutres = parsed.repartAutres;
  if (parsed.compoDemandee !== undefined) DB.compoDemandee = parsed.compoDemandee;
  if (parsed.budgetAuto !== undefined) DB.budgetAuto = parsed.budgetAuto;
@@ -2506,12 +2510,12 @@ Object.keys(etfData.secteurs).forEach(function(s){ secteurs[s] = (secteurs[s]||0
  }); });
 
  var zonesETF = [
- { nom:'🇺🇸 USA large caps', key:'USA large caps', cible:0.55, color:'var(--blue)' },
- { nom:'🇪🇺 Europe',         key:'Europe',         cible:0.22, color:'var(--purple)' },
- { nom:'🌏 Émergents',       key:'Émergents',       cible:0.13, color:'var(--green)' },
- { nom:'📉 Small caps US',   key:'Small caps US',   cible:0.05, color:'var(--yellow)' },
- { nom:'💻 Tech',            key:'Tech',            cible:0.05, color:'var(--orange)' },
- { nom:'🌐 Monde (générique)',key:'Monde',          cible:0,    color:'var(--muted)' },
+ { nom:'🇺🇸 USA large caps', key:'USA large caps', cible:ciblesZones()['USA large caps'], color:'var(--blue)' },
+ { nom:'🇪🇺 Europe',         key:'Europe',         cible:ciblesZones()['Europe'], color:'var(--purple)' },
+ { nom:'🌏 Émergents',       key:'Émergents',       cible:ciblesZones()['Émergents'], color:'var(--green)' },
+ { nom:'📉 Small caps US',   key:'Small caps US',   cible:ciblesZones()['Small caps US'], color:'var(--yellow)' },
+ { nom:'💻 Tech',            key:'Tech',            cible:ciblesZones()['Tech'], color:'var(--orange)' },
+ { nom:'🌐 Monde (générique)',key:'Monde',          cible:ciblesZones()['Monde'], color:'var(--muted)' },
  { nom:'❓ Non classé',      key:'Non classé',      cible:0,    color:'var(--dim)' },
  ].filter(function(z){ return zonesReel[z.key] > 0 || z.cible > 0; });
  zonesETF.forEach(function(z){ z.reel = zonesReel[z.key]||0; });
@@ -3056,7 +3060,42 @@ function detecterZoneETF(nom) {
  return 'Non classé';
 }
 
-// Cibles de répartition interne de la poche ETF
+// Répartition cible entre les ETF (modifiable dans l'onglet Stratégie) : DB.zonesCibles = { zone: pourcentage }
+var ZONES_ETF_DEF = [
+ { key:'USA large caps', label:'🇺🇸 USA large caps', def:55 },
+ { key:'Europe',         label:'🇪🇺 Europe',         def:22 },
+ { key:'Émergents',      label:'🌏 Émergents',       def:13 },
+ { key:'Small caps US',  label:'📉 Small caps US',   def:5 },
+ { key:'Tech',           label:'💻 Tech',            def:5 },
+ { key:'Monde',          label:'🌐 Monde',           def:0 }
+];
+function pctZoneBrut(key) {
+ var z = DB && DB.zonesCibles;
+ if (z && z[key] !== undefined && z[key] !== null && z[key] !== '') return Math.max(0, Number(z[key]) || 0);
+ var d = ZONES_ETF_DEF.filter(function(x){ return x.key === key; })[0];
+ return d ? d.def : 0;
+}
+function totalZonesBrut() { return ZONES_ETF_DEF.reduce(function(t,z){ return t + pctZoneBrut(z.key); }, 0); }
+// Cibles en fraction (somme = 1), ramenées à 100 % si le total saisi est différent
+function ciblesZones() {
+ var tot = totalZonesBrut(), r = { 'Non classé':0 };
+ ZONES_ETF_DEF.forEach(function(z){ r[z.key] = tot > 0 ? pctZoneBrut(z.key) / tot : z.def / 100; });
+ return r;
+}
+function majZoneCible(key, val) {
+ if (!DB.zonesCibles) DB.zonesCibles = {};
+ ZONES_ETF_DEF.forEach(function(z){ if (DB.zonesCibles[z.key] === undefined) DB.zonesCibles[z.key] = pctZoneBrut(z.key); });
+ var v = parseFloat(String(val).replace(',', '.')); if (isNaN(v) || v < 0) v = 0; if (v > 100) v = 100;
+ var avant = DB.zonesCibles[key];
+ DB.zonesCibles[key] = v;
+ if (key === 'Tech' && avant !== v) invaliderStrategieFigee();
+ save(); renderStrategie();
+}
+function retablirZonesCibles() {
+ DB.zonesCibles = null; delete DB.zonesCibles;
+ save(); renderStrategie(); toast('Répartition ETF remise à 55 / 22 / 13 / 5 / 5');
+}
+// Cibles de répartition interne de la poche ETF (ancienne table, plus utilisée)
 var ETF_ZONES_CIBLES = {
  'USA large caps': 55,
  'Europe':         22,
@@ -3244,7 +3283,7 @@ function renderInvest() {
  var mOr = budget * pctsMoisClasses['or'];
  var mPE = budget * pctsMoisClasses['pe'];
 
- var ZONES_CIBLES = { 'USA large caps':0.55, 'Europe':0.22, 'Émergents':0.13, 'Small caps US':0.05, 'Tech':0.05, 'Monde':0, 'Non classé':0 };
+ var ZONES_CIBLES = ciblesZones();
  var zonesActu = { 'USA large caps':0, 'Europe':0, 'Émergents':0, 'Small caps US':0, 'Tech':0, 'Monde':0, 'Non classé':0 };
  var totalETFActu = 0;
  Object.values(pos||{}).forEach(function(p){
@@ -3258,7 +3297,7 @@ function renderInvest() {
  var z = detecterZoneETF ? detecterZoneETF(l.nom) : 'Non classé';
  if (zonesActu[z] !== undefined) { zonesActu[z] += v; totalETFActu += v; }
  }); });
- var zonesNoms = ['USA large caps','Europe','Émergents','Small caps US','Tech'];
+ var zonesNoms = ['USA large caps','Europe','Émergents','Small caps US','Tech','Monde'];
  var ecarts = {};
  zonesNoms.forEach(function(z){
  var poidsActu = totalETFActu > 0 ? zonesActu[z] / totalETFActu : ZONES_CIBLES[z];
@@ -3341,7 +3380,7 @@ function renderInvest() {
  var rEmerg   = calcParts('emerg',    mEmerg,    prixZone('emerg'));
  var rSmallUS = calcParts('smallUS',  mSmallUS,  (prixZone('small')||370));
  var rTech    = calcParts('tech',     mTech,     prixZone('tech'));
- var rMonde   = calcParts('monde',    mMonde,    prixMonde); // rétrocompat si ancien ETF World encore présent
+ var rMonde   = mMonde > 0 ? calcParts('monde', mMonde, prixMonde) : { parts:0, montantReel:0, reporter:false, moisManquants:0, report:0 }; // ETF Monde absent de la stratégie : on l'ignore (et son ancien report)
  var rOr      = calcParts('or',       mOr,       prixZone('or'));
 
  function etfDetail(nom, r, montantCible, prix) {
@@ -3395,10 +3434,10 @@ function renderInvest() {
  envs = envs.concat([
  { nom:'PEA ('+labelPEA()+')', montant:mPEA, couleur:'var(--blue)',
  detail: [
- etfDetail('Monde', rMonde, mMonde, prixMonde),
+ (mMonde > 0 ? etfDetail('Monde', rMonde, mMonde, prixMonde) : ''),
  etfDetail('Émergents', rEmerg, mEmerg, prixEmerg),
  'PE '+fmt(mPE)
- ].join(' | ')
+ ].filter(Boolean).join(' | ')
  },
  { nom:'🥇 Or / matières premières — CTO ('+labelCTO()+')', montant:mOr, cible:mOr, report:0, couleur:'var(--yellow)', _or:true,
  detail:'Or '+fmt(mOr)+(prixOr>0?' ('+fmt2(prixOr)+'/part)':'')},
@@ -3406,7 +3445,7 @@ function renderInvest() {
  detail:'Tech '+fmt(mTech)+(prixTech>0?' ('+fmt2(prixTech)+'/part)':'')},
  { nom:labelAV1(), montant:mAVFlo, cible:mAVFloCumul, report:mAVFlo>0?0:mAVFloCumul, couleur:'var(--purple)', detail:mAVFloNote },
  { nom:labelAV2(), montant:mAVKarine, cible:mAVKarine, report:0, couleur:'var(--purple)',
- detail:'Monde/2 '+fmt(mMonde*0.5)+' | Émergents/2 '+fmt(mEmerg*0.5) },
+ detail:(mMonde > 0 ? 'Monde/2 '+fmt(mMonde*0.5)+' | ' : '')+'Émergents/2 '+fmt(mEmerg*0.5) },
  { nom:labelCrowd(), montant:mCrowd, cible:mCrowd, report:0, couleur:'var(--green)', detail:'Crowdfunding' },
  ]);
  envs = envs.filter(function(e){ return !(e._or && !(mOr > 0) && !actifCoche('or')); });
@@ -4806,17 +4845,15 @@ function renderStrategie() {
  // ETF actions = règle 110−âge (âge moyen du couple) ; le reste est réparti en 13/5/10/5/3 à l'échelle.
  // On force le total à 100 % en absorbant l'arrondi sur la ligne ETF.
   var pETFtotal = 100 - pSCPI - pCrowd - pPE - pOr - pEpSec;
- var pPEA = Math.round(pETFtotal * 0.95); // 95% des ETF en PEA (Tech 5% en CTO)
- var pCTO = pETFtotal - pPEA;      // 5% ETF Tech en CTO (l'or est une ligne à part)
- // Répartition interne ETF (110-âge pour le total, sous-répartition fixe)
- var etfSousDetail = 'USA large caps 55% · Europe 22% · Émergents 13% · Small caps US 5%. Exonéré IR après 5 ans. Règle '+regleETFLibelle()+''+((DB.regleETF && DB.regleETF.type === 'fixe') ? '' : _cStrat2.age2 !== null ? ' (âge moyen du couple : '+(Math.round(_cStrat2.age*10)/10).toString().replace('.',',')+' ans)' : ' ('+_cStrat2.age+' ans)')+' : '+pETFtotal+'% actions.';
- strategies.push({ rang:1, icon:'📈', nom:'ETF Actions — PEA', enveloppe:'PEA ('+labelPEA()+')', detail:etfSousDetail, pct:pPEA, color:'var(--blue)', actif:'etf', sousRepartition:[
-  { label:'🇺🇸 USA large caps', pct:55 },
-  { label:'🇪🇺 Europe',         pct:22 },
-  { label:'🌏 Émergents',       pct:13 },
-  { label:'📉 Small caps US',   pct: 5 }
- ]});
- strategies.push({ rang:2, icon:'💻', nom:'ETF Tech — CTO', enveloppe:'CTO ('+labelCTO()+')', detail:'ETF Tech (IA) 5%. Flat tax 31,4%.', pct:pCTO, color:'var(--yellow)', actif:'cto' });
+ var _cz = ciblesZones();
+ var pPEA = Math.round(pETFtotal * (1 - _cz['Tech'])); // la part Tech de la poche ETF va en CTO (l'or est une ligne à part)
+ var pCTO = pETFtotal - pPEA;
+ var _zPEA = ZONES_ETF_DEF.filter(function(z){ return z.key !== 'Tech' && pctZoneBrut(z.key) > 0; });
+ var _txtZ = _zPEA.map(function(z){ return z.label.replace(/^\S+\s/, '') + ' ' + String(Math.round(_cz[z.key]*1000)/10).replace('.',',') + '%'; }).join(' · ');
+ // Répartition interne ETF (110-âge pour le total, sous-répartition réglable dans le tableau de l'onglet)
+ var etfSousDetail = _txtZ+'. Exonéré IR après 5 ans. Règle '+regleETFLibelle()+''+((DB.regleETF && DB.regleETF.type === 'fixe') ? '' : _cStrat2.age2 !== null ? ' (âge moyen du couple : '+(Math.round(_cStrat2.age*10)/10).toString().replace('.',',')+' ans)' : ' ('+_cStrat2.age+' ans)')+' : '+pETFtotal+'% actions.';
+ strategies.push({ rang:1, icon:'📈', nom:'ETF Actions — PEA', enveloppe:'PEA ('+labelPEA()+')', detail:etfSousDetail, pct:pPEA, color:'var(--blue)', actif:'etf', sousRepartition:_zPEA.map(function(z){ return { label:z.label, pct:Math.round(_cz[z.key]*1000)/10 }; }) });
+ strategies.push({ rang:2, icon:'💻', nom:'ETF Tech — CTO', enveloppe:'CTO ('+labelCTO()+')', detail:'ETF Tech (IA) '+String(Math.round(_cz['Tech']*1000)/10).replace('.',',')+'%. Flat tax 31,4%.', pct:pCTO, color:'var(--yellow)', actif:'cto' });
  strategies.push({ rang:2, icon:'🥇', nom:'Or / matières premières', enveloppe:'CTO ('+labelCTO()+')', detail:'Diversification et protection contre l\'inflation. Détenu en CTO.', pct:pOr, color:'var(--yellow)', actif:'or' });
  strategies.push({ rang:3, icon:'🏢', nom:'SCPI — '+scpiNPenv, enveloppe:scpiNPenv === 'AV' ? 'Assurance Vie' : 'Direct — min '+scpiMinDirect+'EUR', detail:'Décote 30-40%. Zéro fiscalité. '+scpiNPraison, pct:pSCPI, color:'var(--purple)', actif:'scpi', badge:scpiNPenv === 'AV' ? 'En AV' : 'En direct' });
  strategies.push({ rang:4, icon:'🏗️', nom:'Crowdfunding', enveloppe:labelCrowd(), detail:'Rendement 8-12% brut. Horizon 12-24 mois.', pct:pCrowd, color:'var(--green)', actif:'crowd' });
@@ -4921,6 +4958,19 @@ function renderStrategie() {
  var totalCheck = strategies.reduce(function(s,st){ return s + st.pct; }, 0);
  html += '<div style="text-align:right;font-size:11px;padding:8px;border-top:1px solid var(--border);color:'+(totalCheck===100?'var(--green)':'var(--orange)')+'">Total : '+totalCheck+'%</div>';
  html += '</div></div>';
+
+ // Tableau réglable : répartition entre les ETF
+ var _tot = totalZonesBrut();
+ html += '<div class="card" style="margin-top:14px"><div class="ct" style="margin-bottom:6px">🎯 Répartition entre les ETF</div>'
+ +'<div style="font-size:10px;color:var(--muted);margin-bottom:8px">Sert à l\'onglet Invest. (où va chaque euro d\'ETF) et à la page Répartition.</div>'
+ +'<table style="width:100%;border-collapse:collapse;font-size:12px">';
+ ZONES_ETF_DEF.forEach(function(z){
+  html += '<tr style="border-top:1px solid var(--border)"><td style="padding:6px 4px">'+z.label+'</td>'
+  +'<td style="text-align:right;padding:6px 4px"><input type="number" min="0" max="100" step="0.5" value="'+pctZoneBrut(z.key)+'" onchange="majZoneCible(\''+z.key+'\', this.value)" style="width:70px;text-align:right"> %</td></tr>';
+ });
+ html += '<tr style="border-top:1px solid var(--border)"><td style="padding:6px 4px;font-weight:700">Total</td><td style="text-align:right;padding:6px 4px;font-weight:700;color:'+(Math.abs(_tot-100)<0.01?'var(--green)':'var(--orange)')+'">'+(Math.round(_tot*10)/10)+' %</td></tr></table>'
+ +(Math.abs(_tot-100)<0.01 ? '' : '<div style="font-size:10px;color:var(--orange);margin-top:6px">Le total n\'est pas 100 % : l\'appli ramène les pourcentages à 100 % pour ses calculs.</div>')
+ +'<div style="margin-top:8px"><button class="btn btn-ghost" style="font-size:11px" onclick="retablirZonesCibles()">↺ Remettre 55 / 22 / 13 / 5 / 5</button></div></div>';
 
  html += '<div style="text-align:center;margin-top:16px">'
  +'<button class="btn btn-purple" onclick="appliquerStrategieInvest()">⚡ Appliquer cette strategie a l onglet Investissement</button>'
