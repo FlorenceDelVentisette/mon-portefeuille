@@ -3232,16 +3232,16 @@ function renderInvest() {
  if (laEl) {
  var pctAtteintSec = cibleSecurite > 0 ? Math.min(100, soldeSecurite/cibleSecurite*100) : 100;
  laEl.innerHTML =
- '<div style="display:grid;grid-template-columns:repeat(2,1fr) repeat(2,1fr);gap:10px;margin-bottom:8px">'+
+ '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:8px">'+
  '<div class="kpi" style="padding:8px"><div class="kl">'+labelLivret()+' (actuel)</div><div class="kv c-blue">'+fmt(soldeLivretA)+'</div></div>'+
- '<div class="kpi" style="padding:8px"><div class="kl">Fonds euros AV (actuel)</div><div class="kv c-blue">'+fmt(soldeFondsEuros)+'</div></div>'+
  '<div class="kpi" style="padding:8px"><div class="kl">Reste à atteindre</div><div class="kv '+(cibleAtteinte?'c-green':'c-orange')+'">'+fmt(Math.max(0, cibleSecurite - soldeSecurite))+'</div></div>'+
  '<div class="kpi" style="padding:8px;cursor:pointer" onclick="majCibleLivretA('+cibleSecurite+')"><div class="kl">Cible (3× dép.) ✏️</div><div class="kv c-purple">'+fmt(cibleSecurite)+'</div></div>'+
  '</div>'+
  '<div style="height:6px;background:var(--bg3);border-radius:3px;overflow:hidden">'+
  '<div style="height:100%;width:'+pctAtteintSec.toFixed(0)+'%;background:'+(pctAtteintSec>=100?'var(--green)':'var(--orange)')+';border-radius:3px;transition:width 0.3s"></div>'+
  '</div>'+
- '<div style="font-size:10px;color:var(--muted);margin-top:4px">'+pctAtteintSec.toFixed(0)+'% de la cible atteinte'+(cibleAtteinte?' — ✅ Cible atteinte, versement Livret A arrêté':' — <span onclick="majLivretA()" style="cursor:pointer;text-decoration:underline" title="Modifier le montant mensuel">'+fmt(montantMensuelLivretA())+' par mois ✏️</span> sur '+labelLivret()+' jusqu\'à la cible')+'</div>';
+ '<div style="font-size:10px;color:var(--muted);margin-top:4px">'+pctAtteintSec.toFixed(0)+'% de la cible atteinte'+(cibleAtteinte?' — ✅ Cible atteinte, versement Livret A arrêté':' — <span onclick="majLivretA()" style="cursor:pointer;text-decoration:underline" title="Modifier le montant mensuel">'+fmt(montantMensuelLivretA())+' par mois ✏️</span> sur '+labelLivret()+' jusqu\'à la cible')+'</div>'+
+ '<div style="font-size:10px;color:var(--dim);margin-top:6px;border-top:1px solid var(--border);padding-top:6px">Fonds euros des AV : '+fmt(soldeFondsEuros)+' (hors cible du Livret A)</div>';
  }
 
  var budgetBrut = CA * ((DB.tauxInvest||6)/100);
