@@ -978,6 +978,7 @@ function validerImport() {
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
  if (parsed.transDateAvenir !== undefined) DB.transDateAvenir = parsed.transDateAvenir;
  if (parsed.transDateDon !== undefined) DB.transDateDon = parsed.transDateDon;
+ if (parsed.transNaissEnfants !== undefined) DB.transNaissEnfants = parsed.transNaissEnfants;
  if (parsed.transCalendrier !== undefined) DB.transCalendrier = parsed.transCalendrier;
  if (parsed.transDonationsFaites !== undefined) DB.transDonationsFaites = parsed.transDonationsFaites;
  if (parsed.transStatut !== undefined) DB.transStatut = parsed.transStatut;
@@ -1109,6 +1110,7 @@ function chargerFirebase() {
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
  if (parsed.transDateAvenir !== undefined) DB.transDateAvenir = parsed.transDateAvenir;
  if (parsed.transDateDon !== undefined) DB.transDateDon = parsed.transDateDon;
+ if (parsed.transNaissEnfants !== undefined) DB.transNaissEnfants = parsed.transNaissEnfants;
  if (parsed.transCalendrier !== undefined) DB.transCalendrier = parsed.transCalendrier;
  if (parsed.transDonationsFaites !== undefined) DB.transDonationsFaites = parsed.transDonationsFaites;
  if (parsed.transStatut !== undefined) DB.transStatut = parsed.transStatut;
@@ -4400,8 +4402,18 @@ function renderTransmission() {
  DB.transNbEnfants = nbEnfants;
  DB.transImmoRP = immoRP;
  DB.transImmoAutres = immoAutres;
- var agesArr = [];
- document.querySelectorAll('.trans-age-enfant').forEach(function(i){ agesArr.push(+i.value||0); });
+ var agesArr = [], naissArr = [];
+ var _agesEls = document.querySelectorAll('.trans-age-enfant'), _naissEls = document.querySelectorAll('.trans-naiss-enfant');
+ _agesEls.forEach(function(el, idx){
+  var nd = _naissEls[idx] ? _naissEls[idx].value : '';
+  if (nd) {
+   var dN = new Date(nd), aj = new Date(), ag = aj.getFullYear() - dN.getFullYear();
+   if (aj.getMonth() < dN.getMonth() || (aj.getMonth() === dN.getMonth() && aj.getDate() < dN.getDate())) ag--;
+   if (ag >= 0) el.value = ag;
+  }
+  agesArr.push(+el.value||0); naissArr.push(nd || '');
+ });
+ DB.transNaissEnfants = naissArr;
  DB.transAgesEnfants = agesArr;
  save();
  clearTimeout(window._transSaveTimer);
@@ -4580,6 +4592,15 @@ function renderTransmission() {
  var dateRetraite = (dateNaissObj && retAgeNum) ? ajouterAns(dateNaissObj, retAgeNum) : null;
  var retAgeLabel = dateRetraite ? retAgeNum + ' ans, le ' + fmtDate(dateRetraite) : (retAgeNum ? retAgeNum + ' ans' : 'la retraite');
  var dateDon15 = dateDon ? ajouterAns(dateDon, 15) : null;
+ // Majorité du premier enfant concerné : date exacte si la naissance est saisie, sinon estimée à partir de l'âge
+ var dateMajorite = null, majExacte = false, majEnfant = 0;
+ var _naissE = document.querySelectorAll('.trans-naiss-enfant');
+ agesEnfants.forEach(function(ag, idx){
+  var nd = _naissE[idx] && _naissE[idx].value ? _naissE[idx].value : '';
+  var d = nd ? ajouterAns(nd, 18) : ajouterAns(new Date(), 18 - ag);
+  if (ag < 18 && (!dateMajorite || d < dateMajorite)) { dateMajorite = d; majExacte = !!nd; majEnfant = idx + 1; }
+ });
+ var txtMajorite = dateMajorite ? (majExacte ? 'le ' : 'vers le ') + fmtDate(dateMajorite) + ' (majorité de l\'enfant ' + majEnfant + (majExacte ? '' : ', estimée : saisissez sa date de naissance pour l\'avoir exacte') + ')' : '';
  var premiereAV = dateSpirit && dateAvenir ? (dateSpirit < dateAvenir ? dateSpirit : dateAvenir) : (dateSpirit || dateAvenir);
  var date8ansAV = premiereAV ? fmtDate(ajouterAns(premiereAV, 8)) : 'non renseignée';
 
@@ -4587,9 +4608,10 @@ function renderTransmission() {
  { id:'av_clauses', cat:'Maintenant', titre:'Vérifier clauses bénéficiaires AV', detail:'Contacter Linxea pour modifier les clauses : prénom, nom, date de naissance de chaque enfant. Sur Spirit 2 ET Avenir 2.', impact:fmt(abattAVparBenef*nbBenefAV*2)+' exonérés', urgent:true },
  { id:'av_8ans', cat:'Maintenant', titre:'Dates des 8 ans AV', detail:'Spirit 2 : 8 ans atteints le '+fmtDate(dateSpirit8ans)+(spirit8ansAtteint?' ✅ ATTEINT':' ⏳ pas encore')+' | Avenir 2 : 8 ans le '+fmtDate(dateAvenir8ans)+(avenir8ansAtteint?' ✅ ATTEINT':' ⏳ pas encore')+'. Avant cette date, les retraits sont fiscalement moins avantageux.', impact:'Abattement '+fmt(9200)+'/an couple dès les 8 ans', urgent:!spirit8ansAtteint||!avenir8ansAtteint },
  { id:'av_avant70', cat:'Avant 70 ans', titre:'Maximiser versements AV avant tes 70 ans ('+(date70?fmtDate(date70):annee70ans)+')', detail:'Après 70 ans, abattement global de 30 500€ seulement au lieu de '+fmt(abattAVparBenef)+'€ par bénéficiaire. Priorité aux versements avant cette date.', impact:'Abattement x'+(Math.round(abattAVparBenef*nbBenefAV/30500))+' plus avantageux', urgent:false },
- { id:'don_enfants', cat:donationsEpuisees?'Dans 15 ans':(conseilleDonation?'Maintenant':'Avant retraite'), titre:donationsEpuisees?'Renouvellement donations (abattement rechargé)':nbEnfants>0?'Donation aux enfants majeurs':'Donation si enfants majeurs', detail:donationsEpuisees?'Abattement épuisé ('+fmt(donationsFaites)+' déjà donnés). Renouvellement possible '+(dateDon15?'le '+fmtDate(dateDon15):'15 ans après la dernière donation (date à renseigner)')+'.':nbEnfants>0?'Enveloppe disponible : '+fmt(donationsRestantes)+' ('+fmt(donationsMax)+' - '+fmt(donationsFaites)+' déjà donnés). Acte notarié conseillé.'+warningMineurs:'Abattement 100 000€ par enfant tous les 15 ans', impact:donationsEpuisees?'Renouvellement '+(dateDon15?'le '+fmtDate(dateDon15):'15 ans après la dernière donation'):fmt(donationsRestantes)+' disponibles', urgent:!donationsEpuisees&&conseilleDonation },
- { id:'testament', cat:'Dans 1 an', titre:'Rédiger ou mettre à jour le testament', detail:'Préciser la répartition du patrimoine, confirmer les choix d enveloppes, désigner un exécuteur testamentaire', impact:'Protection juridique', urgent:false },
- { id:'np_immo', cat:conseilleNP?'Avant retraite':'Avant retraite', titre:immoRP>0?'Démembrement résidence principale':'Étude démembrement si acquisition immo', detail:immoRP>0?(conseilleNP?'Donner la nue-propriété maintenant = base taxée '+fmt(immoNP)+' au lieu de '+fmt(immoRP):'Attendre que les enfants soient majeurs pour le démembrement'+warningMineurs):'A étudier lors d un achat immobilier', impact:immoRP>0?'Économie : '+fmt(immoRP-immoNP):'Variable', urgent:false },
+ { id:'don_enfants', cat:donationsEpuisees?'Dans 15 ans':(conseilleDonation?'Maintenant':(dateMajorite?'Majorité':'Avant retraite')), titre:donationsEpuisees?'Renouvellement donations (abattement rechargé)':nbEnfants>0?'Donation aux enfants majeurs':'Donation si enfants majeurs', detail:donationsEpuisees?'Abattement épuisé ('+fmt(donationsFaites)+' déjà donnés). Renouvellement possible '+(dateDon15?'le '+fmtDate(dateDon15):'15 ans après la dernière donation (date à renseigner)')+'.':nbEnfants>0?'Enveloppe disponible : '+fmt(donationsRestantes)+' ('+fmt(donationsMax)+' - '+fmt(donationsFaites)+' déjà donnés). Acte notarié conseillé.'+(conseilleDonation?'':' Première donation possible '+txtMajorite+'.')+warningMineurs:'Abattement 100 000€ par enfant tous les 15 ans', impact:donationsEpuisees?'Renouvellement '+(dateDon15?'le '+fmtDate(dateDon15):'15 ans après la dernière donation'):fmt(donationsRestantes)+' disponibles', urgent:!donationsEpuisees&&conseilleDonation },
+ { id:'donation_dernier_vivant', cat:statut==='marie'?'Maintenant':'Dans 1 an', titre:statut==='marie'?'Donation entre époux (au dernier vivant) chez le notaire':'Protéger le conjoint ou le partenaire', detail:statut==='marie'?'Marié(e) en communauté : au décès, la moitié des biens communs est déjà à votre conjoint. Seuls votre moitié et vos biens propres entrent dans la succession. Sans acte, avec des enfants communs, votre conjoint a le choix entre 1/4 en pleine propriété ou la totalité en usufruit. La donation au dernier vivant (quelques centaines d euros chez le notaire) élargit ce choix : quotité disponible en pleine propriété (1/2 avec 1 enfant, 1/3 avec 2, 1/4 avec 3 ou plus), ou 1/4 en pleine propriété + 3/4 en usufruit, ou la totalité en usufruit. Elle se révoque à tout moment.':'Sans mariage, le conjoint ou le partenaire n a aucun droit légal de succession (pacs) ou ne peut recevoir que par testament : étudier un testament et l assurance vie.', impact:statut==='marie'?'Logement et revenus du conjoint sécurisés':'Protection du conjoint', urgent:statut==='marie' },
+ { id:'testament', cat:'Dans 1 an', titre:'Rédiger un testament (chacun le sien)', detail:'Un testament ne remplace pas la donation entre époux : il sert à ce que la loi ne règle pas. À prévoir : désigner un tuteur pour les enfants mineurs si les deux parents disparaissent ; legs particuliers (par exemple le logement ou un bien précis à une personne) ; désigner un exécuteur testamentaire ; rappeler les bénéficiaires des assurances vie (hors succession). Impossible de priver les enfants de leur réserve (1/2 avec 1 enfant, 2/3 avec 2, 3/4 avec 3 ou plus). Deux époux ne font pas un testament commun : un chacun. Forme olographe (écrit à la main, daté, signé) ou authentique (notaire, plus sûr). Faites-le inscrire au fichier central des dispositions de dernières volontés.', impact:'Protection de la famille', urgent:false },
+ { id:'np_immo', cat:immoRP>0?(conseilleNP?'Maintenant':(dateMajorite?'Majorité':'Avant retraite')):'Avant retraite', titre:immoRP>0?'Démembrement résidence principale':'Étude démembrement si acquisition immo', detail:immoRP>0?(conseilleNP?'Donner la nue-propriété maintenant = base taxée '+fmt(immoNP)+' au lieu de '+fmt(immoRP):'Attendre que les enfants soient majeurs pour le démembrement'+(txtMajorite?' ('+txtMajorite+')':'')+warningMineurs):'A étudier lors d un achat immobilier', impact:immoRP>0?'Économie : '+fmt(immoRP-immoNP):'Variable', urgent:false },
  { id:'don_renouvelle', cat:'Dans 15 ans', titre:'Renouveler les donations', detail:'L abattement de 100 000€ par enfant se recharge tous les 15 ans. Planifier le calendrier des donations.', impact:nbEnfants>0?fmt(donationsMax)+' exonérés':'Selon nb enfants', urgent:false },
  { id:'bilan_notaire', cat:'Régulier', titre:'Bilan patrimonial chez le notaire', detail:'Tous les 3-5 ans, faire le point sur la stratégie de transmission avec un professionnel', impact:'Optimisation continue', urgent:false },
  ];
@@ -4604,12 +4626,15 @@ function renderTransmission() {
  var catLabels = {
  'Maintenant': '📌 Maintenant — ' + fmtDate(maintenant),
  'Dans 1 an': '📅 D ici le ' + fmtDate(dans1an),
+ 'Majorité': '🎓 ' + (dateMajorite ? (majExacte ? 'Le ' : 'Vers le ') + fmtDate(dateMajorite) + ' (majorité de l\'enfant ' + majEnfant + ', ' + dansDuree(dateMajorite) + ')' : 'À la majorité des enfants'),
  'Avant 70 ans': '⏰ ' + avant70Label,
  'Avant retraite': '🎯 ' + avantRetraiteLabel,
  'Dans 15 ans': '🔄 ' + dans15ansLabel,
  'Régulier': '🔁 Régulièrement (tous les 3-5 ans)',
  };
- var cats = ['Maintenant', 'Dans 1 an', 'Avant 70 ans', 'Avant retraite', 'Dans 15 ans', 'Régulier'];
+ // Ordre chronologique selon les dates réelles
+ var datesCat = { 'Maintenant': maintenant, 'Dans 1 an': dans1an, 'Majorité': dateMajorite || new Date(9990,0,1), 'Avant 70 ans': date70 || new Date(9991,0,1), 'Avant retraite': dateRetraite || new Date(9992,0,1), 'Dans 15 ans': dateDon15 || new Date(9993,0,1), 'Régulier': new Date(9999,0,1) };
+ var cats = Object.keys(datesCat).sort(function(a,b){ return datesCat[a] - datesCat[b]; });
  cats.forEach(function(cat) {
  var actsCat = actions.filter(function(a){ return a.cat === cat; });
  if (!actsCat.length) return;
@@ -4643,14 +4668,16 @@ function majChampsEnfants() {
  var inputs = document.getElementById('trans-ages-inputs');
  if (!bloc || !inputs) return;
  bloc.style.display = nb > 0 ? '' : 'none';
- var current = [];
- inputs.querySelectorAll('input').forEach(function(i){ current.push(+i.value||0); });
+ var current = [], naissCur = [];
+ inputs.querySelectorAll('.trans-age-enfant').forEach(function(i){ current.push(+i.value||0); });
+ inputs.querySelectorAll('.trans-naiss-enfant').forEach(function(i){ naissCur.push(i.value||''); });
  inputs.innerHTML = '';
  for (var i = 0; i < nb; i++) {
  var val = current[i] || 0;
  inputs.innerHTML += '<div style="display:flex;flex-direction:column;align-items:center;gap:4px">'
  +'<label style="font-size:9px;color:var(--muted)">Enfant '+(i+1)+'</label>'
  +'<input type="number" class="trans-age-enfant" value="'+val+'" min="0" max="40" style="width:60px;text-align:center" onchange="renderTransmission()">'
+ +'<input type="date" class="trans-naiss-enfant" value="'+(naissCur[i]||'')+'" title="Date de naissance (facultative, rend les dates exactes)" style="width:120px;font-size:10px" onchange="renderTransmission()">'
  +'</div>';
  }
  renderTransmission();
@@ -4685,6 +4712,7 @@ function initTransmission() {
  inputs.innerHTML += '<div style="display:flex;flex-direction:column;align-items:center;gap:4px">'
  +'<label style="font-size:9px;color:var(--muted)">Enfant '+(i+1)+'</label>'
  +'<input type="number" class="trans-age-enfant" value="'+age+'" min="0" max="40" style="width:60px;text-align:center" onchange="renderTransmission()">'
+ +'<input type="date" class="trans-naiss-enfant" value="'+((DB.transNaissEnfants && DB.transNaissEnfants[i]) || '')+'" title="Date de naissance (facultative, rend les dates exactes)" style="width:120px;font-size:10px" onchange="renderTransmission()">'
  +'</div>';
  }
  }
