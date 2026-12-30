@@ -977,6 +977,7 @@ function validerImport() {
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
  if (parsed.transDateAvenir !== undefined) DB.transDateAvenir = parsed.transDateAvenir;
+ if (parsed.transDateDon !== undefined) DB.transDateDon = parsed.transDateDon;
  if (parsed.transCalendrier !== undefined) DB.transCalendrier = parsed.transCalendrier;
  if (parsed.transDonationsFaites !== undefined) DB.transDonationsFaites = parsed.transDonationsFaites;
  if (parsed.transStatut !== undefined) DB.transStatut = parsed.transStatut;
@@ -1107,6 +1108,7 @@ function chargerFirebase() {
  if (parsed.investReports !== undefined) DB.investReports = parsed.investReports;
  if (parsed.transDateSpirit !== undefined) DB.transDateSpirit = parsed.transDateSpirit;
  if (parsed.transDateAvenir !== undefined) DB.transDateAvenir = parsed.transDateAvenir;
+ if (parsed.transDateDon !== undefined) DB.transDateDon = parsed.transDateDon;
  if (parsed.transCalendrier !== undefined) DB.transCalendrier = parsed.transCalendrier;
  if (parsed.transDonationsFaites !== undefined) DB.transDonationsFaites = parsed.transDonationsFaites;
  if (parsed.transStatut !== undefined) DB.transStatut = parsed.transStatut;
@@ -4388,6 +4390,9 @@ function renderTransmission() {
  var donationsFaites = +(document.getElementById('trans-donations-faites') && document.getElementById('trans-donations-faites').value ? document.getElementById('trans-donations-faites').value : (DB.transDonationsFaites || 0));
  var dateSpirit = (document.getElementById('trans-date-spirit') && document.getElementById('trans-date-spirit').value) ? document.getElementById('trans-date-spirit').value : (DB.transDateSpirit || (DB.fiscal && (DB.fiscal.dateOuvAV1 || DB.fiscal.dateOuvAV)) || '');
  var dateAvenir = (document.getElementById('trans-date-avenir') && document.getElementById('trans-date-avenir').value) ? document.getElementById('trans-date-avenir').value : (DB.transDateAvenir || (DB.fiscal && (DB.fiscal.dateOuvAV2 || DB.fiscal.dateOuvAV)) || '');
+ var _elDon = document.getElementById('trans-date-don');
+ var dateDon = (_elDon && _elDon.value) ? _elDon.value : (DB.transDateDon || '');
+ if (_elDon || dateDon) DB.transDateDon = dateDon;
  if (dateSpirit) DB.transDateSpirit = dateSpirit;
  if (dateAvenir) DB.transDateAvenir = dateAvenir;
  DB.transDonationsFaites = +(document.getElementById('trans-donations-faites') ? document.getElementById('trans-donations-faites').value : 0);
@@ -4561,19 +4566,28 @@ function renderTransmission() {
 
  var anneeActuelle = new Date().getFullYear();
  var dateNaissObj = DB.dateNaissance ? new Date(DB.dateNaissance) : null;
- var annee70ans = dateNaissObj ? dateNaissObj.getFullYear() + 70 : anneeActuelle + 24;
- var retAgeLabel = DB.simulateur && DB.simulateur.retAge ? DB.simulateur.retAge + ' ans (' + (dateNaissObj ? dateNaissObj.getFullYear() + +DB.simulateur.retAge : '?') + ')' : 'la retraite';
- var dateDon1 = new Date();
- dateDon1.setMonth(0); dateDon1.setDate(1);
- var dateDon15 = new Date(dateDon1); dateDon15.setFullYear(dateDon1.getFullYear() + 15);
+ function ajouterAns(d, n) { var r = new Date(d); r.setFullYear(r.getFullYear() + n); return r; }
+ function dansDuree(d) {
+  var a = new Date(), m = (d.getFullYear() - a.getFullYear()) * 12 + (d.getMonth() - a.getMonth());
+  if (d.getDate() < a.getDate()) m--;
+  if (m <= 0) return 'dépassée';
+  var ans = Math.floor(m / 12), mois = m % 12;
+  return 'dans ' + (ans > 0 ? ans + ' an' + (ans > 1 ? 's' : '') : '') + (ans > 0 && mois > 0 ? ' et ' : '') + (mois > 0 ? mois + ' mois' : '');
+ }
+ var date70 = dateNaissObj ? ajouterAns(dateNaissObj, 70) : null;
+ var annee70ans = date70 ? date70.getFullYear() : anneeActuelle + 24;
+ var retAgeNum = DB.simulateur && DB.simulateur.retAge ? +DB.simulateur.retAge : 0;
+ var dateRetraite = (dateNaissObj && retAgeNum) ? ajouterAns(dateNaissObj, retAgeNum) : null;
+ var retAgeLabel = dateRetraite ? retAgeNum + ' ans, le ' + fmtDate(dateRetraite) : (retAgeNum ? retAgeNum + ' ans' : 'la retraite');
+ var dateDon15 = dateDon ? ajouterAns(dateDon, 15) : null;
  var premiereAV = dateSpirit && dateAvenir ? (dateSpirit < dateAvenir ? dateSpirit : dateAvenir) : (dateSpirit || dateAvenir);
- var date8ansAV = premiereAV ? fmtDate(new Date(new Date(premiereAV).setFullYear(new Date(premiereAV).getFullYear()+8))) : 'non renseignée';
+ var date8ansAV = premiereAV ? fmtDate(ajouterAns(premiereAV, 8)) : 'non renseignée';
 
  var actions = [
  { id:'av_clauses', cat:'Maintenant', titre:'Vérifier clauses bénéficiaires AV', detail:'Contacter Linxea pour modifier les clauses : prénom, nom, date de naissance de chaque enfant. Sur Spirit 2 ET Avenir 2.', impact:fmt(abattAVparBenef*nbBenefAV*2)+' exonérés', urgent:true },
  { id:'av_8ans', cat:'Maintenant', titre:'Dates des 8 ans AV', detail:'Spirit 2 : 8 ans atteints le '+fmtDate(dateSpirit8ans)+(spirit8ansAtteint?' ✅ ATTEINT':' ⏳ pas encore')+' | Avenir 2 : 8 ans le '+fmtDate(dateAvenir8ans)+(avenir8ansAtteint?' ✅ ATTEINT':' ⏳ pas encore')+'. Avant cette date, les retraits sont fiscalement moins avantageux.', impact:'Abattement '+fmt(9200)+'/an couple dès les 8 ans', urgent:!spirit8ansAtteint||!avenir8ansAtteint },
- { id:'av_avant70', cat:'Avant '+annee70ans, titre:'Maximiser versements AV avant tes 70 ans ('+annee70ans+')', detail:'Après 70 ans, abattement global de 30 500€ seulement au lieu de '+fmt(abattAVparBenef)+'€ par bénéficiaire. Priorité aux versements avant cette date.', impact:'Abattement x'+(Math.round(abattAVparBenef*nbBenefAV/30500))+' plus avantageux', urgent:false },
- { id:'don_enfants', cat:donationsEpuisees?'Dans 15 ans':(conseilleDonation?'Maintenant':'Avant retraite'), titre:donationsEpuisees?'Renouvellement donations (abattement rechargé)':nbEnfants>0?'Donation aux enfants majeurs':'Donation si enfants majeurs', detail:donationsEpuisees?'Abattement épuisé ('+fmt(donationsFaites)+' déjà donnés). Renouvellement possible en '+dateDon15.getFullYear()+'.':nbEnfants>0?'Enveloppe disponible : '+fmt(donationsRestantes)+' ('+fmt(donationsMax)+' - '+fmt(donationsFaites)+' déjà donnés). Acte notarié conseillé.'+warningMineurs:'Abattement 100 000€ par enfant tous les 15 ans', impact:donationsEpuisees?'Renouvellement en '+dateDon15.getFullYear():fmt(donationsRestantes)+' disponibles', urgent:!donationsEpuisees&&conseilleDonation },
+ { id:'av_avant70', cat:'Avant 70 ans', titre:'Maximiser versements AV avant tes 70 ans ('+(date70?fmtDate(date70):annee70ans)+')', detail:'Après 70 ans, abattement global de 30 500€ seulement au lieu de '+fmt(abattAVparBenef)+'€ par bénéficiaire. Priorité aux versements avant cette date.', impact:'Abattement x'+(Math.round(abattAVparBenef*nbBenefAV/30500))+' plus avantageux', urgent:false },
+ { id:'don_enfants', cat:donationsEpuisees?'Dans 15 ans':(conseilleDonation?'Maintenant':'Avant retraite'), titre:donationsEpuisees?'Renouvellement donations (abattement rechargé)':nbEnfants>0?'Donation aux enfants majeurs':'Donation si enfants majeurs', detail:donationsEpuisees?'Abattement épuisé ('+fmt(donationsFaites)+' déjà donnés). Renouvellement possible '+(dateDon15?'le '+fmtDate(dateDon15):'15 ans après la dernière donation (date à renseigner)')+'.':nbEnfants>0?'Enveloppe disponible : '+fmt(donationsRestantes)+' ('+fmt(donationsMax)+' - '+fmt(donationsFaites)+' déjà donnés). Acte notarié conseillé.'+warningMineurs:'Abattement 100 000€ par enfant tous les 15 ans', impact:donationsEpuisees?'Renouvellement '+(dateDon15?'le '+fmtDate(dateDon15):'15 ans après la dernière donation'):fmt(donationsRestantes)+' disponibles', urgent:!donationsEpuisees&&conseilleDonation },
  { id:'testament', cat:'Dans 1 an', titre:'Rédiger ou mettre à jour le testament', detail:'Préciser la répartition du patrimoine, confirmer les choix d enveloppes, désigner un exécuteur testamentaire', impact:'Protection juridique', urgent:false },
  { id:'np_immo', cat:conseilleNP?'Avant retraite':'Avant retraite', titre:immoRP>0?'Démembrement résidence principale':'Étude démembrement si acquisition immo', detail:immoRP>0?(conseilleNP?'Donner la nue-propriété maintenant = base taxée '+fmt(immoNP)+' au lieu de '+fmt(immoRP):'Attendre que les enfants soient majeurs pour le démembrement'+warningMineurs):'A étudier lors d un achat immobilier', impact:immoRP>0?'Économie : '+fmt(immoRP-immoNP):'Variable', urgent:false },
  { id:'don_renouvelle', cat:'Dans 15 ans', titre:'Renouveler les donations', detail:'L abattement de 100 000€ par enfant se recharge tous les 15 ans. Planifier le calendrier des donations.', impact:nbEnfants>0?fmt(donationsMax)+' exonérés':'Selon nb enfants', urgent:false },
@@ -4583,16 +4597,16 @@ function renderTransmission() {
  html += '<div class="panel"><div class="panel-title">📅 Calendrier des actions — <span style="font-size:11px;color:var(--muted)">Cocher quand c est fait</span></div><div style="margin-top:8px">';
 
  var maintenant = new Date();
- var dans1an = new Date(); dans1an.setFullYear(dans1an.getFullYear()+1);
- var avant70Label = 'Avant ' + annee70ans + ' (tes 70 ans)';
- var avantRetraiteLabel = 'Avant ' + retAgeLabel;
- var dans15ansLabel = dateDon15.getFullYear().toString();
+ var dans1an = ajouterAns(maintenant, 1);
+ var avant70Label = date70 ? 'Avant le ' + fmtDate(date70) + ' (tes 70 ans, ' + dansDuree(date70) + ')' : 'Avant tes 70 ans (date de naissance non renseignée)';
+ var avantRetraiteLabel = dateRetraite ? 'Avant le ' + fmtDate(dateRetraite) + ' (retraite à ' + retAgeNum + ' ans, ' + dansDuree(dateRetraite) + ')' : 'Avant la retraite (âge de départ non renseigné)';
+ var dans15ansLabel = dateDon15 ? 'Le ' + fmtDate(dateDon15) + ' (' + dansDuree(dateDon15) + ') — 15 ans après la dernière donation' : 'Dans 15 ans (renseignez la date de la dernière donation pour la calculer)';
  var catLabels = {
- 'Maintenant': '📌 Maintenant — ' + maintenant.toLocaleDateString('fr-FR', {month:'long', year:'numeric'}),
- 'Dans 1 an': '📅 D ici ' + dans1an.toLocaleDateString('fr-FR', {month:'long', year:'numeric'}),
+ 'Maintenant': '📌 Maintenant — ' + fmtDate(maintenant),
+ 'Dans 1 an': '📅 D ici le ' + fmtDate(dans1an),
  'Avant 70 ans': '⏰ ' + avant70Label,
  'Avant retraite': '🎯 ' + avantRetraiteLabel,
- 'Dans 15 ans': '🔄 En ' + dans15ansLabel + ' (renouvellement donations)',
+ 'Dans 15 ans': '🔄 ' + dans15ansLabel,
  'Régulier': '🔁 Régulièrement (tous les 3-5 ans)',
  };
  var cats = ['Maintenant', 'Dans 1 an', 'Avant 70 ans', 'Avant retraite', 'Dans 15 ans', 'Régulier'];
@@ -4651,6 +4665,7 @@ function getAgesEnfants() {
 function initTransmission() {
  if (DB.transDateSpirit && document.getElementById('trans-date-spirit'))
  document.getElementById('trans-date-spirit').value = DB.transDateSpirit;
+ if (DB.transDateDon && document.getElementById('trans-date-don')) document.getElementById('trans-date-don').value = DB.transDateDon;
  if (DB.transDateAvenir && document.getElementById('trans-date-avenir'))
  document.getElementById('trans-date-avenir').value = DB.transDateAvenir;
  if (DB.transDonationsFaites !== undefined && document.getElementById('trans-donations-faites'))
@@ -7085,6 +7100,10 @@ setTimeout(function() {
  <div>
  <label style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px">Donations déjà effectuées (€)</label>
  <input type="number" id="trans-donations-faites" value="0" step="1000" onchange="renderTransmission()" style="width:100%" placeholder="Total des donations depuis moins de 15 ans">
+ </div>
+ <div>
+ <label style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px">Date de la dernière donation (renouvellement après 15 ans)</label>
+ <input type="date" id="trans-date-don" onchange="renderTransmission()" style="width:100%">
  </div>
  <div>
  <label id="trans-lbl-av1" style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px">Date ouverture Contrat AV 1</label>
