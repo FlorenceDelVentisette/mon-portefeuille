@@ -2762,7 +2762,32 @@ function nettoyerLignesAV() {
  });
  if (noms.length) { save(); toast('Ligne(s) à 0 part supprimée(s) : ' + noms.join(', ')); }
 }
+function cleDoublonAV(t) {
+ var n = String(t.nom||'');
+ var cat = /world/i.test(n) ? 'world' : /stoxx/i.test(n) ? 'stoxx' : /cac/i.test(n) ? 'cac' : /rendement/i.test(n) ? 'fer' : /scpi|iroko|transition/i.test(n) ? 'scpi' : /opportunit/i.test(n) ? 'feo' : /nouvelle|euro/i.test(n) ? 'fen' : n.toLowerCase();
+ var m = (+(t.parts||1)) * (+(t.prix||0));
+ return [t.contrat, t.type, t.date, cat, Math.round(m)].join('|');
+}
+function doublonsAV() {
+ var vus = {}, doubles = [];
+ ((DB.av && DB.av.transactions) || []).forEach(function(t, i){
+  var k = cleDoublonAV(t);
+  if (vus[k] !== undefined) doubles.push(i); else vus[k] = i;
+ });
+ return doubles;
+}
+function nettoyerDoublonsAV() {
+ if (!DB.av || window._doublonsAVRefuses) return;
+ var d = doublonsAV();
+ if (!d.length) return;
+ if (!confirm('Historique des AV : ' + d.length + ' opération(s) en double détectée(s) (même date, même support, même montant, écrit un peu différemment).\n\nCes doublons faussent les apports et la performance annuelle.\n\nLes supprimer (une seule copie de chaque est conservée) ?\n\nLes lignes de vos contrats (parts, valeurs) ne sont pas modifiées.')) { window._doublonsAVRefuses = true; return; }
+ var set = {}; d.forEach(function(i){ set[i] = true; });
+ DB.av.transactions = DB.av.transactions.filter(function(t, i){ return !set[i]; });
+ save();
+ toast(d.length + ' doublon(s) supprimé(s)', 'var(--green)');
+}
 function renderAV() {
+ try { nettoyerDoublonsAV(); } catch(e) {}
  // Frais de gestion lus sur Suravenir et Spirica (29/12/2026), inscrits une seule fois sur la SCPI de chaque contrat si la case est vide
  try {
   if (DB.av && !DB.av.fraisInit) {
