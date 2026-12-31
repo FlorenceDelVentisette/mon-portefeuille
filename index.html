@@ -1411,6 +1411,7 @@ p.sommeLive = p.qte * (p.prixLive || p.pru);
 return positions;
 }
 function renderDashboard() {
+ try { if (typeof nettoyerDoublonsAV==='function') nettoyerDoublonsAV(); reparerApportsFiges(); } catch(e) {}
  var pos = calcPositions();
  var bInv=0, bVal=0;
  Object.values(pos).forEach(function(p){ if(p.qte>0){ bInv+=p.coutAchat; bVal+=p.sommeLive; }});
@@ -6935,6 +6936,58 @@ document.getElementById('navDate').textContent = new Date().toLocaleDateString('
 document.getElementById('invest-mois').value = new Date().getMonth();
 chargerSim();
 
+// Apports d'UNE année (ou cumulés jusqu'à cette année si cumul=true), calculés d'après les dates
+function apportsAnneeEnv(env, annee, cumul) {
+  annee = String(annee);
+  var defAn = new Date().getFullYear().toString();
+  var tot = 0;
+  function ok(yr) { return cumul ? (yr === '?' || yr <= annee) : (yr === annee); }
+  if (env === 'bourse') {
+    (DB.bourse.transactions||[]).forEach(function(t){
+      var yr = t.date ? t.date.substring(0,4) : '?';
+      if (!ok(yr)) return;
+      var q = Math.abs(t.qte);
+      if (t.type === 'achat') tot += q*t.prix + (t.frais||0);
+      else tot -= q*t.prix - (t.frais||0);
+    });
+  } else if (env === 'av') {
+    (DB.av.transactions||[]).forEach(function(t){
+      var yr = t.date ? t.date.substring(0,4) : defAn;
+      if (!ok(yr)) return;
+      var m = (+(t.parts||1)) * (+(t.prix||0));
+      if (t.type === 'achat') tot += m + (+(t.frais||0));
+      else if (t.type === 'vente' || t.type === 'rachat') tot -= m;
+    });
+  } else if (env === 'pe') {
+    (DB.pe||[]).forEach(function(a){
+      var yr = a.date ? a.date.substring(0,4) : '?';
+      if (!ok(yr)) return;
+      tot += a.parts * a.prixAchat;
+    });
+  }
+  return tot;
+}
+
+// Répare les lignes « figées » par erreur avec le cumul de toutes les années au lieu des apports de l'année
+function reparerApportsFiges() {
+  if (!DB.annuel) return;
+  var corr = [];
+  ['bourse','av','pe'].forEach(function(env){
+    (DB.annuel[env]||[]).forEach(function(r){
+      var an = apportsAnneeEnv(env, r.annee, false);
+      var cu = apportsAnneeEnv(env, r.annee, true);
+      if (Math.abs((+r.apports||0) - cu) < 1 && Math.abs(cu - an) >= 1) {
+        r.apports = an;
+        corr.push(env + ' ' + r.annee);
+      }
+    });
+  });
+  if (corr.length) {
+    sauvegarder(); sauvegarderFirebase();
+    toast('Apports corrigés (année seule) : ' + corr.join(', '));
+  }
+}
+
 // Figer automatiquement l'année précédente au 1er passage de la nouvelle année
 (function figerAnneePrecedente() {
   var anneeActuelle = new Date().getFullYear();
@@ -6960,6 +7013,7 @@ chargerSim();
       if (t.type === 'achat') bInvTotal += qteAbs * t.prix + (t.frais||0);
       else bInvTotal -= qteAbs * t.prix - (t.frais||0);
     });
+    bInvTotal = apportsAnneeEnv('bourse', anneeAFiger);
     if (bVal > 0 || bInvTotal > 0) {
       var prevBourse = DB.annuel.bourse.filter(function(r){ return String(r.annee) < anneeAFiger; });
       var sit = prevBourse.length ? prevBourse[prevBourse.length-1].encours : 0;
@@ -6980,6 +7034,7 @@ chargerSim();
       if (t.type === 'achat') avApports += montant + (+(t.frais||0));
       else if (t.type === 'vente' || t.type === 'rachat') avApports -= montant;
     });
+    avApports = apportsAnneeEnv('av', anneeAFiger);
     if (avVal > 0 || avApports > 0) {
       var prevAV = DB.annuel.av.filter(function(r){ return String(r.annee) < anneeAFiger; });
       var sitAV = prevAV.length ? prevAV[prevAV.length-1].encours : 0;
@@ -6993,6 +7048,7 @@ chargerSim();
     var peVal = 0;
     var peApports = 0;
     DB.pe.forEach(function(a){ peVal += a.parts * a.prixActuel; peApports += a.parts * a.prixAchat; });
+    peApports = apportsAnneeEnv('pe', anneeAFiger);
     if (peVal > 0 || peApports > 0) {
       var prevPE = DB.annuel.pe.filter(function(r){ return String(r.annee) < anneeAFiger; });
       var sitPE = prevPE.length ? prevPE[prevPE.length-1].encours : 0;
@@ -7041,6 +7097,7 @@ function figerManuellement() {
     var pos = calcPositions();
     Object.values(pos).forEach(function(p){ if(p.qte>0) bVal += p.sommeLive; });
     DB.bourse.transactions.forEach(function(t){ var q=Math.abs(t.qte); if(t.type==='achat') bInv+=q*t.prix+(t.frais||0); else bInv-=q*t.prix-(t.frais||0); });
+    bInv = apportsAnneeEnv('bourse', annee);
     if (bVal>0||bInv>0){ DB.annuel.bourse.push({annee:annee,situation:prevEncours('bourse'),apports:bInv,encours:bVal}); DB.annuel.bourse.sort(function(a,b){return a.annee-b.annee;}); msgs.push('Bourse'); }
   }
 
@@ -7049,6 +7106,7 @@ function figerManuellement() {
     var avVal=0, avInv=0;
     ['avenir2','spirit2'].forEach(function(k){ DB.av[k].forEach(function(l){ var c=calcAV(l); avVal+=c.val; }); });
     (DB.av.transactions||[]).forEach(function(t){ var m=(+(t.parts||1))*(+(t.prix||0)); if(t.type==='achat') avInv+=m+(+(t.frais||0)); else if(t.type==='vente'||t.type==='rachat') avInv-=m; });
+    avInv = apportsAnneeEnv('av', annee);
     if (avVal>0||avInv>0){ DB.annuel.av.push({annee:annee,situation:prevEncours('av'),apports:avInv,encours:avVal}); DB.annuel.av.sort(function(a,b){return a.annee-b.annee;}); msgs.push('AV'); }
   }
 
@@ -7056,6 +7114,7 @@ function figerManuellement() {
   if (!dejaSauvegarde('pe')) {
     var peVal=0, peInv=0;
     DB.pe.forEach(function(a){ peVal+=a.parts*a.prixActuel; peInv+=a.parts*a.prixAchat; });
+    peInv = apportsAnneeEnv('pe', annee);
     if (peVal>0||peInv>0){ DB.annuel.pe.push({annee:annee,situation:prevEncours('pe'),apports:peInv,encours:peVal}); DB.annuel.pe.sort(function(a,b){return a.annee-b.annee;}); msgs.push('PE'); }
   }
 
