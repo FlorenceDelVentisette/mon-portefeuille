@@ -4063,6 +4063,51 @@ function initDateNaissance() {
  }
 }
 
+// TRI annualisé (taux de rendement interne daté, comme XIRR) : méthode des professionnels.
+// flux = [{d:Date, m:montant}] ; versements négatifs, retraits et valeur finale positifs.
+function triAnnualise(flux) {
+  if (!flux || flux.length < 2) return null;
+  var t0 = flux[0].d.getTime();
+  flux.forEach(function(f){ if (f.d.getTime() < t0) t0 = f.d.getTime(); });
+  function van(r) {
+    return flux.reduce(function(s,f){ return s + f.m / Math.pow(1+r, (f.d.getTime()-t0)/31557600000); }, 0);
+  }
+  var lo = -0.95, hi = 5, vlo = van(lo), vhi = van(hi);
+  if (isNaN(vlo) || isNaN(vhi) || vlo * vhi > 0) return null;
+  for (var i = 0; i < 200; i++) {
+    var mid = (lo + hi) / 2, vm = van(mid);
+    if (vlo * vm <= 0) { hi = mid; vhi = vm; } else { lo = mid; vlo = vm; }
+  }
+  return (lo + hi) / 2;
+}
+// Flux datés d'une enveloppe + valeur actuelle. Renvoie {tri, annees} ou null (pas assez de recul).
+function triEnveloppe(env, valeurActuelle) {
+  var flux = [];
+  if (env === 'bourse') {
+    (DB.bourse.transactions||[]).forEach(function(t){
+      if (!t.date) return;
+      var q = Math.abs(t.qte);
+      flux.push({ d:new Date(t.date), m: t.type==='achat' ? -(q*t.prix+(t.frais||0)) : (q*t.prix-(t.frais||0)) });
+    });
+  } else {
+    (DB.av.transactions||[]).forEach(function(t){
+      if (!t.date) return;
+      var m = (+(t.parts||1)) * (+(t.prix||0));
+      if (t.type==='achat') flux.push({ d:new Date(t.date), m: -(m+(+(t.frais||0))) });
+      else if (t.type==='vente' || t.type==='rachat') flux.push({ d:new Date(t.date), m: m });
+    });
+  }
+  flux = flux.filter(function(f){ return !isNaN(f.d.getTime()) && isFinite(f.m); });
+  if (!flux.length || !(valeurActuelle > 0)) return null;
+  var premier = Math.min.apply(null, flux.map(function(f){ return f.d.getTime(); }));
+  var annees = (Date.now() - premier) / 31557600000;
+  if (annees < 1) return null; // moins d'un an : annualiser n'aurait pas de sens
+  flux.push({ d:new Date(), m: valeurActuelle });
+  flux.sort(function(a,b){ return a.d - b.d; });
+  var r = triAnnualise(flux);
+  return r === null ? null : { tri: r, annees: annees };
+}
+
 function syncSimulateurDepuisPortefeuille() {
  var pos = calcPositions ? calcPositions() : {};
  var bVal = Object.values(pos).reduce(function(s,p){ return s + (p.sommeLive||0); }, 0);
@@ -4078,11 +4123,15 @@ function syncSimulateurDepuisPortefeuille() {
 
  var pvBourse = bVal - bInv;
  var retfReel = bInv > 0 ? Math.round(pvBourse / bInv * 100) : 7;
- retfReel = Math.max(2, Math.min(12, retfReel));
+ var triB = triEnveloppe('bourse', bVal), triBrut = null, triBAns = 0;
+ if (triB) { triBrut = Math.round(triB.tri*1000)/10; triBAns = triB.annees; retfReel = Math.max(2, Math.min(12, Math.round(triBrut*2)/2)); }
+ else retfReel = Math.max(2, Math.min(12, Math.round(retfReel*2)/2));
 
  var pvAV = avVal - avInv;
  var rscpiReel = avInv > 0 ? Math.round(pvAV / avInv * 100 * 10) / 10 : 3;
- rscpiReel = Math.max(0, Math.min(8, rscpiReel));
+ var triA = triEnveloppe('av', avVal), triABrut = null, triAAns = 0;
+ if (triA) { triABrut = Math.round(triA.tri*1000)/10; triAAns = triA.annees; rscpiReel = Math.max(1, Math.min(8, Math.round(triABrut*2)/2)); }
+ else rscpiReel = Math.max(1, Math.min(8, Math.round(rscpiReel*2)/2));
 
  var pruMoyen = bVal > 0 ? Math.round(bInv / bVal * 100) : 70;
  pruMoyen = Math.max(0, Math.min(100, pruMoyen));
@@ -4115,9 +4164,9 @@ function syncSimulateurDepuisPortefeuille() {
  document.getElementById('sim-sync-info').innerHTML =
  '<span style="color:var(--green)">✅ Synchronisé !</span> ' +
  'Patrimoine: <strong>'+fmt(patrimTotal)+'</strong> | ' +
- 'ETF: <strong>'+retfReel+'%</strong> | ' +
+ 'ETF: <strong>'+retfReel+'%</strong>'+(triB?' <span style="color:var(--dim);font-size:10px">(TRI annualisé sur '+triBAns.toFixed(1)+' ans : '+triBrut+'%'+(triBrut!==retfReel?', ramené à '+retfReel+'% : limites du curseur':'')+')</span>':' <span style="color:var(--dim);font-size:10px">(moins d\'un an de recul : gain total)</span>')+' | ' +
  'Part actions: <strong>'+pact+'%</strong> | ' +
- 'SCPI/AV: <strong>'+rscpiReel+'%</strong> | ' +
+ 'SCPI/AV: <strong>'+rscpiReel+'%</strong>'+(triA?' <span style="color:var(--dim);font-size:10px">(TRI annualisé sur '+triAAns.toFixed(1)+' ans : '+triABrut+'%'+(triABrut!==rscpiReel?', ramené à '+rscpiReel+'% : limites du curseur':'')+')</span>':' <span style="color:var(--dim);font-size:10px">(moins d\'un an de recul : gain total)</span>')+' | ' +
  'PRU: <strong>'+pruMoyen+'%</strong> | ' +
  'Épargne: <strong>'+fmt(epargne)+'/mois</strong>'+(moisAvecVersement>0?' <span style="color:var(--dim);font-size:10px">(moy. '+moisAvecVersement+' mois)</span>':' <span style="color:var(--dim);font-size:10px">(6% CA — aucun versement saisi)</span>');
 
