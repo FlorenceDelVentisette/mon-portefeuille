@@ -488,14 +488,15 @@ input[type=range] { width: 100%; accent-color: var(--purple); cursor: pointer; d
  <div class="panel mb12">
  <div class="panel-title">📍 Situation actuelle</div>
  <div class="sim-field"><div class="sim-row"><span class="sim-label">Âge actuel</span><span class="sim-val" id="dAge">35 ans</span></div><input type="range" id="age" min="25" max="55" step="1" value="35" oninput="simUpdate();sauvegarderSim()"></div>
- <div class="sim-field"><div class="sim-row"><span class="sim-label">Patrimoine financier actuel</span><span class="sim-val" id="dPatrim">4 799 €</span></div><input type="range" id="patrim" min="0" max="100000" step="500" value="4906" oninput="simUpdate();sauvegarderSim()"></div>
- <div class="sim-field"><div class="sim-row"><span class="sim-label">Épargne mensuelle investie</span><span class="sim-val" id="dEpargne">432 €/mois</span></div><input type="range" id="epargne" min="50" max="3000" step="10" value="432" oninput="simUpdate();sauvegarderSim()"></div>
+ <div class="sim-field"><div class="sim-row"><span class="sim-label">Patrimoine financier actuel</span><span class="sim-val" id="dPatrim">4 799 €</span></div><input type="range" id="patrim" min="0" max="1000000" step="100" value="4906" oninput="simUpdate();sauvegarderSim()"></div>
+ <div class="sim-field"><div class="sim-row"><span class="sim-label">Épargne mensuelle investie</span><span class="sim-val" id="dEpargne">432 €/mois</span></div><input type="range" id="epargne" min="0" max="3000" step="10" value="432" oninput="simUpdate();sauvegarderSim()"></div>
  </div>
  <div class="panel mb12">
  <div class="panel-title">📈 Hypothèses de rendement</div>
  <div class="sim-field"><div class="sim-row"><span class="sim-label">Rendement ETF / actions</span><span class="sim-val" id="dRetf">7 %/an</span></div><input type="range" id="retf" min="2" max="12" step="0.5" value="7" oninput="simUpdate();sauvegarderSim()"></div>
  <div class="sim-field"><div class="sim-row"><span class="sim-label">Part actions dans le portefeuille</span><span class="sim-val" id="dPact">60 %</span></div><input type="range" id="pact" min="10" max="100" step="5" value="60" oninput="simUpdate();sauvegarderSim()"></div>
  <div class="sim-field"><div class="sim-row"><span class="sim-label">Rendement SCPI / fonds euro</span><span class="sim-val" id="dRscpi">4 %/an</span></div><input type="range" id="rscpi" min="1" max="8" step="0.5" value="4" oninput="simUpdate();sauvegarderSim()"></div>
+ <div class="sim-field"><div class="sim-row"><span class="sim-label">Inflation moyenne <span style="color:var(--muted);font-size:10px">(résultats en euros d'aujourd'hui)</span></span><span class="sim-val" id="dInfl">2.0 %/an</span></div><input type="range" id="infl" min="0" max="5" step="0.5" value="2" oninput="simUpdate();sauvegarderSim()"></div>
  </div>
  <div class="panel mb12">
  <div class="panel-title">🎯 Objectifs retraite</div>
@@ -3986,7 +3987,7 @@ function renderFiscRow(label, val, colorClass) {
 function renderSim() { simUpdate(); }
 
 function sauvegarderSim() {
- var ids = ['age','patrim','epargne','retf','pact','rscpi','retAge','revPass','retr','pru','abat','age2','epargne2','retr2','retAge2','patrim2'];
+ var ids = ['age','patrim','epargne','retf','pact','rscpi','infl','retAge','revPass','retr','pru','abat','age2','epargne2','retr2','retAge2','patrim2'];
  var vals = {};
  ids.forEach(function(id){
  var el = document.getElementById(id);
@@ -4176,7 +4177,7 @@ function syncSimulateurDepuisPortefeuille() {
 
 function chargerSim() {
  if (!DB.simulateur) return;
- var ids = ['age','patrim','epargne','retf','pact','rscpi','retAge','revPass','retr','pru','abat','age2','epargne2','retr2','retAge2','patrim2'];
+ var ids = ['age','patrim','epargne','retf','pact','rscpi','infl','retAge','revPass','retr','pru','abat','age2','epargne2','retr2','retAge2','patrim2'];
  ids.forEach(function(id){
  var el = document.getElementById(id);
  if (el && DB.simulateur[id] !== undefined) el.value = DB.simulateur[id];
@@ -4225,40 +4226,64 @@ function simUpdate() {
  var retrTotal = retr + retr2;
  var epargneTotal = epargne + epargne2;
 
+ var infl = (document.getElementById('infl') ? +document.getElementById('infl').value : 2) / 100;
+ if (document.getElementById('dInfl')) document.getElementById('dInfl').textContent = (infl*100).toFixed(1) + ' %/an';
+ function fInfl(n) { return Math.pow(1 + infl, n); }
  var rMoyen = pact * retf + (1-pact) * rscpi;
- var vals = [];
- var p = patrim;
+ // Projection en euros courants (épargne indexée sur l'inflation), puis conversion en euros d'aujourd'hui
+ var annees2eff = simMode === 'couple' ? Math.max(0, retAge2 - age2) : 0;
+ var valsNom = [], coutNom = [];
+ var p = patrim, cst = patrim * pru;
  for (var i = 0; i <= annees; i++) {
- vals.push(Math.round(p));
- p = p * (1 + rMoyen) + epargneTotal * 12;
+ valsNom.push(p); coutNom.push(cst);
+ var ep = epargne * 12 * fInfl(i+1);
+ p = p * (1 + rMoyen) + ep; cst += ep;
  }
- var annees2 = retAge2 - age2;
- var patrimRetraite2 = 0;
- if (simMode === 'couple' && annees2 > 0) {
- var p2 = patrim2;
- for (var j = 0; j <= annees2; j++) p2 = p2 * (1 + rMoyen) + epargne2 * 12;
- patrimRetraite2 = p2;
+ var vals2Nom = [], cout2Nom = [];
+ if (simMode === 'couple') {
+ var q = patrim2, cq = patrim2 * pru;
+ for (var j = 0; j <= Math.max(annees, annees2eff); j++) {
+ vals2Nom.push(q); cout2Nom.push(cq);
+ var ep2 = epargne2 * 12 * fInfl(j+1);
+ q = q * (1 + rMoyen) + ep2; cq += ep2;
  }
- var patrimRetraite = vals[annees] + (simMode === 'couple' ? patrimRetraite2 : 0);
+ }
+ var vals = [];
+ for (var k = 0; k <= annees; k++) {
+ var vk = valsNom[k] / fInfl(k);
+ if (simMode === 'couple') { var kk = Math.min(k, annees2eff); vk += vals2Nom[kk] / fInfl(kk); }
+ vals.push(Math.round(vk));
+ }
+ var patrimRetraite2 = simMode === 'couple' ? vals2Nom[annees2eff] / fInfl(annees2eff) : 0;
+ var patrimRetraite = valsNom[annees] / fInfl(annees) + patrimRetraite2;
+ // Part de gains dans le capital à la retraite (d'après la croissance projetée, pas le PRU d'aujourd'hui)
+ var valNomFin = valsNom[annees] + (simMode === 'couple' ? vals2Nom[annees2eff] : 0);
+ var coutNomFin = coutNom[annees] + (simMode === 'couple' ? cout2Nom[annees2eff] : 0);
+ var partGains = valNomFin > 0 ? Math.max(0, Math.min(1, 1 - coutNomFin / valNomFin)) : 0;
 
- var tauxFiscalPEA = pact * 0.7 * (1-pru) * 0.186;
- var tauxFiscalCTO = pact * 0.3 * (1-pru) * 0.314;
- var tauxFiscalAV = (1-pact) * (1-pru) * (0.075 + 0.186);
- var tauxFiscalMoyen = tauxFiscalPEA + tauxFiscalCTO + tauxFiscalAV; // taux effectif global
+ // Fiscalité : un seul calcul pour le bandeau, le tableau des sources et le capital nécessaire
+ var PS_BOURSE = 0.186, PS_AV = 0.172, IR_AV = 0.075, FLAT_CTO = 0.314; // l'AV reste à 17,2 % de PS en 2026
+ var abattNom = abat == 1 ? 9200 : 4600;
+ var abattement = abattNom / fInfl(annees); // l'abattement AV n'est pas indexé : il vaut moins en euros d'aujourd'hui
+ function netPatrim(C) {
+ var brut = C * 0.04 / 12; // règle des 4 %
+ var bPEA = brut * pact * 0.7, bCTO = brut * pact * 0.3, bAV = brut * (1 - pact);
+ var tPEA = bPEA * partGains * PS_BOURSE;
+ var tCTO = bCTO * partGains * FLAT_CTO;
+ var gainsAV = bAV * partGains;
+ var tAV = gainsAV * PS_AV + Math.max(0, gainsAV - abattement / 12) * IR_AV;
+ return { brut: brut, bPEA: bPEA, bCTO: bCTO, bAV: bAV, tPEA: tPEA, tCTO: tCTO, tAV: tAV,
+ nPEA: bPEA - tPEA, nCTO: bCTO - tCTO, nAV: bAV - tAV, total: brut - tPEA - tCTO - tAV };
+ }
  var revManquantNet = Math.max(0, revPass - retrTotal);
- var capitalNec = revManquantNet > 0 ? (revManquantNet / (1 - tauxFiscalMoyen)) * 12 / 0.04 : 0;
-
- var revBrut4pct = patrimRetraite * 0.04 / 12;
- var revPEA_brut = revBrut4pct * pact * 0.7; // 70% du patrimoine actions → PEA
- var revCTO_brut = revBrut4pct * pact * 0.3; // 30% du patrimoine actions → CTO
- var revAV_brut = revBrut4pct * (1 - pact); // patrimoine défensif → AV
- var gPEA = revPEA_brut * (1 - pru) * 0.186; // PEA > 5 ans : PS uniquement
- var gCTO = revCTO_brut * (1 - pru) * 0.314; // CTO : flat tax 31,4%
- var abattement = abat == 1 ? 9200 : 4600;
- var avGainsBrut = revAV_brut * (1 - pru);
- var avGainsApresAbat = Math.max(0, avGainsBrut - abattement / 12);
- var gAV = avGainsApresAbat * (0.075 + 0.186); // AV > 8 ans : 7,5% IR + PS
- var revPatrimNetKpi = revPEA_brut + revCTO_brut + revAV_brut - gPEA - gCTO - gAV;
+ var capitalNec = 0;
+ if (revManquantNet > 0) {
+ var lo = 0, hi = 1e9;
+ for (var it = 0; it < 80; it++) { var mid = (lo + hi) / 2; if (netPatrim(mid).total < revManquantNet) lo = mid; else hi = mid; }
+ capitalNec = hi;
+ }
+ var npRetraite = netPatrim(patrimRetraite);
+ var revPatrimNetKpi = npRetraite.total;
  var revTotalNet = retrTotal + revPatrimNetKpi;
 
  document.getElementById('kPatrim').textContent = fmt(patrimRetraite);
@@ -4293,23 +4318,23 @@ function simUpdate() {
  var alertEl = document.getElementById('alertBox');
  if (atteint) {
  alertEl.className = 'sim-alert ok';
- alertEl.textContent = '✅ Objectif atteint ! Revenu total projeté : ' + fmt(Math.round(revTotalNet)) + '/mois (retraite ' + fmt(retrTotal) + ' + patrimoine ' + fmt(Math.round(revPatrimNetKpi)) + ') pour un objectif de ' + fmt(revPass) + '/mois.';
+ alertEl.textContent = '✅ Objectif atteint (en euros d\'aujourd\'hui) ! Revenu total projeté : ' + fmt(Math.round(revTotalNet)) + '/mois (retraite ' + fmt(retrTotal) + ' + patrimoine ' + fmt(Math.round(revPatrimNetKpi)) + ') pour un objectif de ' + fmt(revPass) + '/mois.';
  } else {
  alertEl.className = 'sim-alert warn';
  var manqueRev = revPass - revTotalNet;
- alertEl.textContent = '⚠️ Il manque ' + fmt(Math.round(manqueRev)) + '/mois. Revenu projeté : ' + fmt(Math.round(revTotalNet)) + '/mois (retraite ' + fmt(retrTotal) + ' + patrimoine ' + fmt(Math.round(revPatrimNetKpi)) + ').';
+ alertEl.textContent = '⚠️ Il manque ' + fmt(Math.round(manqueRev)) + '/mois (euros d\'aujourd\'hui). Revenu projeté : ' + fmt(Math.round(revTotalNet)) + '/mois (retraite ' + fmt(retrTotal) + ' + patrimoine ' + fmt(Math.round(revPatrimNetKpi)) + ').';
  }
 
- var revPEAnet = Math.round(patrimRetraite * pact * 0.7 * 0.04 / 12 * (1 - 0.186 * (1-pru))); // 70% du patrimoine actions en PEA
- var revCTOnet = Math.round(patrimRetraite * pact * 0.3 * 0.04 / 12 * (1 - 0.314 * (1-pru))); // 31,4% en CTO (flat tax)
- var revAVnet = Math.round(patrimRetraite * (1-pact) * 0.04 / 12 * (1 - 0.261 * (1-pru))); // partie sécurité en AV
+ var revPEAnet = Math.round(npRetraite.nPEA);
+ var revCTOnet = Math.round(npRetraite.nCTO);
+ var revAVnet = Math.round(npRetraite.nAV);
  var revPatrimNet = revPEAnet + revCTOnet + revAVnet;
 
  var sources = [
  { nom: 'Retraite de base' + (simMode==='couple'?' (couple)':''), fisc: 'IR', net: retrTotal },
  { nom: 'PEA - ETF (4%)', fisc: 'PS 18,6%', net: revPEAnet },
  { nom: 'CTO - ETF (4%)', fisc: 'Flat tax 31,4%', net: revCTOnet },
- { nom: 'AV - SCPI/Fonds euros (4%)', fisc: 'IR 7,5%+PS (18,6%)', net: revAVnet },
+ { nom: 'AV - SCPI/Fonds euros (4%)', fisc: 'IR 7,5% (après abattement) + PS 17,2%', net: revAVnet },
  ];
  var maxRev = Math.max.apply(null, sources.map(function(s){ return s.net; }));
  var barsHtml = '';
@@ -4335,9 +4360,14 @@ function simUpdate() {
  var pctActionsPct = Math.round(pctActions*100);
  var pctSecuritePct = Math.round((1-pctActions)*100);
  var epargneAnnuelle = epargneTotal * 12;
- var patrimCible = capitalNec;
- var manquePatrim = Math.max(0, patrimCible - patrim);
- var epargneNecessaire = annees > 0 ? Math.round((manquePatrim * (rMoyen / 12)) / (Math.pow(1 + rMoyen/12, annees*12) - 1)) : 0;
+ var rReel = (1 + rMoyen) / (1 + infl) - 1;
+ var fvPatrim1 = patrim * Math.pow(1 + rReel, annees); // le patrimoine actuel continue de croître
+ var manquePatrim = Math.max(0, capitalNec - patrimRetraite2 - fvPatrim1);
+ var epargne1Nec = 0;
+ if (manquePatrim > 0 && annees > 0) {
+ epargne1Nec = (Math.abs(rReel) < 1e-9 ? manquePatrim / annees : manquePatrim * rReel / (Math.pow(1 + rReel, annees) - 1)) / 12;
+ }
+ var epargneNecessaire = Math.round(epargne1Nec + (simMode === 'couple' ? epargne2 : 0));
 
  document.getElementById('planContent').innerHTML =
  '<div class="sim-phase" style="border-color:var(--blue)">'+
@@ -4364,7 +4394,7 @@ function simUpdate() {
  '<h3>🎯 Phase 3 — Pré-retraite ('+(age+phase1+phase2)+' → '+retAge+' ans)</h3>'+
  '<ul style="margin:8px 0;padding-left:18px;font-size:11px;color:var(--muted);line-height:1.8">'+
  '<li>Sécuriser : basculer vers SCPI et fonds euros</li>'+
- '<li>Préparer retraits AV : abattement <strong>'+fmt(abattement)+'</strong>/an (couple) à utiliser chaque année</li>'+
+ '<li>Préparer retraits AV : abattement <strong>'+fmt(abattNom)+'</strong>/an à utiliser chaque année</li>'+
  '<li>Optimiser la fiscalité : arbitrages AV, PEA vs CTO</li>'+
  '<li>Epargne necessaire pour atteindre objectif : <strong style="color:'+(epargneNecessaire<=epargneTotal?'var(--green)':'var(--orange)')+'">'+fmt(epargneNecessaire)+'/mois</strong></li>'+
  '<li>Patrimoine projeté à '+retAge+' ans : <strong style="color:var(--green)">'+fmt(patrimRetraite)+'</strong> / Objectif : <strong>'+fmt(capitalNec)+'</strong></li>'+
@@ -4385,17 +4415,18 @@ function simUpdate() {
  var tauxCTOflat = 0.314;
  var tauxCTObareme = tmiRetraite/100 + 0.186;
  var tauxCTO = Math.min(tauxCTOflat, tauxCTObareme);
- var ctoBestOption = tauxCTObareme < tauxCTOflat ? 'Barème (' + tmiRetraite + '%+PS)' : 'Flat tax 31,4%';
+ var ctoBestOption = tauxCTObareme < tauxCTOflat ? 'Flat tax retenue (le barème ' + tmiRetraite + '% serait plus favorable)' : 'Flat tax 31,4%';
 
- var tauxAVreduit = 0.075 + 0.186;
- var tauxAVbareme = tmiRetraite/100 + 0.186;
+ var tauxAVreduit = 0.075 + 0.172;
+ var tauxAVbareme = tmiRetraite/100 + 0.172;
  var tauxAV = Math.min(tauxAVreduit, tauxAVbareme);
- var avBestOption = tauxAVbareme < tauxAVreduit ? 'Barème (' + tmiRetraite + '%+PS)' : 'Taux réduit 7,5%+PS (18,6%)';
+ var avBestOption = tauxAVbareme < tauxAVreduit ? 'Taux réduit retenu (le barème ' + tmiRetraite + '% serait plus favorable)' : 'Taux réduit 7,5% + PS 17,2%';
 
- var brutPEA = revPEAnet / (1 - tauxPEA);
- var brutCTO = revCTOnet / (1 - tauxCTO);
- var brutAV = revAVnet / (1 - tauxAV);
- var brutNecessaire = brutPEA + brutCTO + brutAV;
+ tauxPEA = npRetraite.bPEA > 0 ? npRetraite.tPEA / npRetraite.bPEA : 0;
+ tauxCTO = npRetraite.bCTO > 0 ? npRetraite.tCTO / npRetraite.bCTO : 0;
+ tauxAV = npRetraite.bAV > 0 ? npRetraite.tAV / npRetraite.bAV : 0;
+ var brutPEA = npRetraite.bPEA, brutCTO = npRetraite.bCTO, brutAV = npRetraite.bAV;
+ var brutNecessaire = npRetraite.brut;
  var manqueNet = revPatrimNet;
 
  var tauxMoyen = brutNecessaire > 0 ? (brutNecessaire - manqueNet) / brutNecessaire : 0;
@@ -4409,7 +4440,7 @@ function simUpdate() {
  '<table style="width:100%;font-size:11px;border-collapse:collapse">'+
  '<thead><tr>'+
  '<th style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--border);color:var(--dim)">Source</th>'+
- '<th style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--border);color:var(--dim)">Taux fiscal</th>'+
+ '<th style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--border);color:var(--dim)">Taux réel sur le retrait</th>'+
  '<th style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--border);color:var(--green)">Net souhaité</th>'+
  '<th style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--border);color:var(--orange)">Retrait brut</th>'+
  '</tr></thead><tbody>'+
